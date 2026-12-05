@@ -1,4 +1,5 @@
 import { useState, useEffect, type Dispatch, type SetStateAction } from "react";
+import { AccountSelect, useLatestAccountDefault } from "@/components/PatientAccounts";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -95,6 +96,10 @@ export function RecordTreatmentDialog({
     enabled: !!selectedAppointment?.id,
   });
 
+  // named balance the treatment (and its payment) goes to; null = general
+  const [accountId, setAccountId] = useState<string | null>(null);
+  useLatestAccountDefault(selectedAppointment?.patient_id, isRecordDialogOpen, setAccountId);
+
   // F1: one call — the server decides completion, unfinished tracking and payment
   const recordTreatmentMutation = useMutation({
     mutationFn: (record: typeof treatmentRecord) => {
@@ -110,10 +115,13 @@ export function RecordTreatmentDialog({
         notes: record.notes || null,
         treatment_notes: record.treatment_notes || null,
         step_ids: selectedSteps,
+        patient_account_id: accountId,
       });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
+      queryClient.invalidateQueries({ queryKey: ["patient-balance"] });
+      setAccountId(null);
       queryClient.invalidateQueries({ queryKey: ["completed-steps"] });
       queryClient.invalidateQueries({ queryKey: ["unfinished-treatments"] });
       setIsRecordDialogOpen(false);
@@ -304,6 +312,14 @@ export function RecordTreatmentDialog({
                       اترك فارغاً إذا لم يتم الدفع
                     </p>
                   )}
+                  <AccountSelect
+                    className="mt-2"
+                    patientId={selectedAppointment?.patient_id}
+                    value={accountId}
+                    onChange={setAccountId}
+                    label="يُسجّل على رصيد"
+                    showAmounts
+                  />
                 </div>
               </div>
             );

@@ -28,7 +28,7 @@ import { ExportColumnsDialog } from "./appointments/ExportColumnsDialog";
 import { ColumnSelectDialog } from "./appointments/ColumnSelectDialog";
 import { BulkDeleteDialog } from "./appointments/BulkDeleteDialog";
 import { AddPaymentDialog } from "./appointments/AddPaymentDialog";
-import { PrescriptionDialog } from "@/components/PrescriptionDialog";
+import { useUserRole } from "@/hooks/useUserRole";
 
 export default function Appointments() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -38,7 +38,6 @@ export default function Appointments() {
   const [isExportColumnsDialogOpen, setIsExportColumnsDialogOpen] = useState(false);
   const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
   const [isAddPaymentDialogOpen, setIsAddPaymentDialogOpen] = useState(false);
-  const [isPrescriptionOpen, setIsPrescriptionOpen] = useState(false);
   const [selectedAppointment, setSelectedAppointment] = useState<Appointment | null>(null);
   const [showOptionsMenu, setShowOptionsMenu] = useState(false);
   const [selectedSteps, setSelectedSteps] = useState<string[]>([]);
@@ -65,8 +64,19 @@ export default function Appointments() {
 
   const [isColumnSelectDialogOpen, setIsColumnSelectDialogOpen] = useState(false);
 
-  // Filter states
-  const [filterDoctor, setFilterDoctor] = useState("");
+  // Filter states. A doctor opens the page on their own appointments
+  // (shared-books doctors may see colleagues' too, via «جميع الأطباء»).
+  const { userRole, doctorId: myDoctorId } = useUserRole();
+  const ownDoctorId = userRole === "doctor" ? myDoctorId : null;
+  const [filterDoctor, setFilterDoctor] = useState(ownDoctorId ?? "");
+  const [ownDefaultApplied, setOwnDefaultApplied] = useState(!!ownDoctorId);
+  useEffect(() => {
+    // the session may load after the first render
+    if (!ownDefaultApplied && ownDoctorId) {
+      setFilterDoctor(ownDoctorId);
+      setOwnDefaultApplied(true);
+    }
+  }, [ownDoctorId, ownDefaultApplied]);
   const [filterStartDate, setFilterStartDate] = useState("");
   const [filterEndDate, setFilterEndDate] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
@@ -223,6 +233,7 @@ ${appointment.notes ? `📝 ملاحظات: ${appointment.notes}` : ''}
           </div>
           <AppointmentsToolbar
             filterDoctor={filterDoctor}
+            ownDoctorId={ownDoctorId}
             setFilterDoctor={setFilterDoctor}
             filterStartDate={filterStartDate}
             setFilterStartDate={setFilterStartDate}
@@ -253,7 +264,6 @@ ${appointment.notes ? `📝 ملاحظات: ${appointment.notes}` : ''}
             setIsRecordDialogOpen={setIsRecordDialogOpen}
             setIsExecutePlanDialogOpen={setIsExecutePlanDialogOpen}
             setIsResumeDialogOpen={setIsResumeDialogOpen}
-            setIsPrescriptionOpen={setIsPrescriptionOpen}
             doctors={doctors}
             sendWhatsAppMessage={sendWhatsAppMessage}
             openEditAppointment={openEditAppointment}
@@ -299,7 +309,6 @@ ${appointment.notes ? `📝 ملاحظات: ${appointment.notes}` : ''}
         setIsExecutePlanDialogOpen={setIsExecutePlanDialogOpen}
         setIsResumeDialogOpen={setIsResumeDialogOpen}
         setIsAddPaymentDialogOpen={setIsAddPaymentDialogOpen}
-        setIsPrescriptionOpen={setIsPrescriptionOpen}
         doctors={doctors}
         sendWhatsAppMessage={sendWhatsAppMessage}
         openEditAppointment={openEditAppointment}
@@ -335,15 +344,6 @@ ${appointment.notes ? `📝 ملاحظات: ${appointment.notes}` : ''}
         selectedAppointment={selectedAppointment}
       />
 
-      {selectedAppointment?.patient && (
-        <PrescriptionDialog
-          open={isPrescriptionOpen}
-          onOpenChange={setIsPrescriptionOpen}
-          patient={{ id: selectedAppointment.patient.id, full_name: selectedAppointment.patient.full_name }}
-          appointmentId={selectedAppointment.id}
-          defaultDoctorId={selectedAppointment.doctor_id}
-        />
-      )}
     </div>
   );
 }

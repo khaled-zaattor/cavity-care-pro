@@ -9,8 +9,10 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { appointmentsApi, moneyApi, type Currency } from "@/api/clinic";
+import { AccountSelect, useLatestAccountDefault } from "@/components/PatientAccounts";
 
 interface PaymentDialogsProps {
+  patientId: string;
   selectedAppointmentId: string;
   isPaymentDialogOpen: boolean;
   setIsPaymentDialogOpen: Dispatch<SetStateAction<boolean>>;
@@ -24,6 +26,7 @@ interface PaymentDialogsProps {
 
 /** Record-payment and edit-payments dialogs for the appointment chosen in the history table. */
 export function PaymentDialogs({
+  patientId,
   selectedAppointmentId,
   isPaymentDialogOpen,
   setIsPaymentDialogOpen,
@@ -41,6 +44,9 @@ export function PaymentDialogs({
     amount: "",
     currency: "SYP" as Currency,
   });
+  // named balance the payment goes to; defaults to the newest one
+  const [accountId, setAccountId] = useState<string | null>(null);
+  useLatestAccountDefault(patientId, isPaymentDialogOpen, setAccountId);
 
   const createPaymentMutation = useMutation({
     mutationFn: (payment: typeof newPayment) =>
@@ -48,6 +54,7 @@ export function PaymentDialogs({
         appointment_id: selectedAppointmentId,
         amount: parseFloat(payment.amount),
         currency: payment.currency,
+        patient_account_id: accountId,
       }),
     onSuccess: () => {
       invalidatePatientMoney();
@@ -121,6 +128,7 @@ export function PaymentDialogs({
                 </Select>
               </div>
             </div>
+            <AccountSelect patientId={patientId} value={accountId} onChange={setAccountId} label="تُسجّل على رصيد" alwaysShow showAmounts />
             <Button type="submit" disabled={createPaymentMutation.isPending}>
               {createPaymentMutation.isPending ? "جاري التسجيل..." : "تسجيل الدفعة"}
             </Button>

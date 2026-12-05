@@ -24,7 +24,7 @@ class WaitingListController extends Controller
     {
         $this->authorize('viewAny', WaitingListEntry::class);
 
-        $rows = WaitingListEntry::query()->with(self::WITH)
+        $rows = WaitingListEntry::query()->visibleTo($request->user())->with(self::WITH)
             ->when($request->boolean('active'), fn ($q) => $q->whereIn('status', ['waiting', 'in_examination']))
             ->orderBy('clinic_arrival_time')
             ->get();
@@ -98,10 +98,10 @@ class WaitingListController extends Controller
     }
 
     /** POST /waiting-list/complete-in-exam — finish everyone in the exam room. */
-    public function completeInExam(): JsonResponse
+    public function completeInExam(Request $request): JsonResponse
     {
         $this->authorize('create', WaitingListEntry::class);
-        $n = WaitingListEntry::where('status', 'in_examination')->update(['status' => 'completed', 'updated_at' => now()]);
+        $n = WaitingListEntry::visibleTo($request->user())->where('status', 'in_examination')->update(['status' => 'completed', 'updated_at' => now()]);
 
         return response()->json(['updated' => $n]);
     }
@@ -123,7 +123,7 @@ class WaitingListController extends Controller
     {
         $this->authorize('delete', new WaitingListEntry);
         $ids = $request->validate(['ids' => ['sometimes', 'array'], 'ids.*' => ['uuid']])['ids'] ?? null;
-        $n = WaitingListEntry::where('status', 'completed')
+        $n = WaitingListEntry::visibleTo($request->user())->where('status', 'completed')
             ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))
             ->delete();
 

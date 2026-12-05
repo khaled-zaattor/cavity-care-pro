@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
 import { useUserRole } from "@/hooks/useUserRole";
+import { defaultDoctorId as pickDefaultDoctor } from "@/lib/defaultDoctor";
 import {
   apiErrorMessage,
   doctorsApi,
@@ -159,6 +160,10 @@ export function PrescriptionDialog({ open, onOpenChange, patient, appointmentId,
     setPickerOpen(false);
   };
   const { data: doctors = [] } = useQuery({ queryKey: ["doctors"], queryFn: () => doctorsApi.list(), enabled: open && isSuperAdmin });
+  // No doctor yet (an admin without a doctor profile): start on the first one
+  useEffect(() => {
+    if (open && !editing && !doctorId && doctors.length > 0) setDoctorId(pickDefaultDoctor(doctors, ownDoctorId));
+  }, [open, editing, doctorId, doctors, ownDoctorId]);
   const templateDoctor = isSuperAdmin ? doctorId || undefined : undefined;
   const { data: templates = [] } = useQuery({
     queryKey: ["prescription-templates", templateDoctor ?? "own"],

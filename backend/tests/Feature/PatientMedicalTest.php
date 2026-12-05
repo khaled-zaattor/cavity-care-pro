@@ -27,17 +27,37 @@ class PatientMedicalTest extends TestCase
 
         $this->actingAs($this->kidsDoctorUser)->putJson("/patients/{$patient->id}/gynecology-profile", [
             'is_smoker' => false, 'marital_status' => 'married', 'pregnancies' => 3, 'living_children' => 2,
-            'abortions' => 1, 'preterm_births' => 0, 'allergy_history' => 'بنسلين', 'weight_kg' => 64.5, 'blood_pressure' => '120 / 80',
+            'abortions' => 1, 'preterm_births' => 0, 'allergy_history' => 'بنسلين', 'weight_kg' => 64.5, 'blood_pressure' => '120/80',
         ])->assertOk()->assertJsonPath('data.blood_pressure', '120/80')->assertJsonPath('data.living_children', 2);
 
         // partial update keeps the rest
         $this->actingAs($this->receptionist)->putJson("/patients/{$patient->id}/gynecology-profile", ['weight_kg' => 65])
             ->assertOk()->assertJsonPath('data.weight_kg', 65)->assertJsonPath('data.marital_status', 'married');
 
-        $this->actingAs($this->admin)->putJson("/patients/{$patient->id}/gynecology-profile", ['blood_pressure' => 'high'])
-            ->assertStatus(422);
+        // blood pressure is free text
+        $this->actingAs($this->admin)->putJson("/patients/{$patient->id}/gynecology-profile", ['blood_pressure' => 'مرتفع'])
+            ->assertOk()->assertJsonPath('data.blood_pressure', 'مرتفع');
         $this->actingAs($this->admin)->putJson("/patients/{$patient->id}/gynecology-profile", ['marital_status' => 'other'])
             ->assertStatus(422);
+
+        // birth history: any of the three may be left empty
+        $this->actingAs($this->kidsDoctorUser)->putJson("/patients/{$patient->id}/gynecology-profile", [
+            'cesarean_births' => 2, 'natural_births' => null, 'last_birth_date' => '2025-06-15',
+        ])->assertOk()->assertJsonPath('data.cesarean_births', 2)->assertJsonPath('data.natural_births', null)
+            ->assertJsonPath('data.last_birth_date', '2025-06-15');
+        $this->actingAs($this->admin)->putJson("/patients/{$patient->id}/gynecology-profile", ['last_birth_date' => now()->addDays(3)->toDateString()])
+            ->assertStatus(422);
+    }
+
+    public function test_patient_husband_info_is_optional_text(): void
+    {
+        $patient = $this->clinicAppointment->patient;
+        $this->actingAs($this->admin)->putJson("/patients/{$patient->id}", ['husband_info' => "أحمد — 0999 123 456
+زمرة الدم A+"])
+            ->assertOk()->assertJsonPath('data.husband_info', "أحمد — 0999 123 456
+زمرة الدم A+");
+        $this->actingAs($this->admin)->putJson("/patients/{$patient->id}", ['husband_info' => null])
+            ->assertOk()->assertJsonPath('data.husband_info', null);
     }
 
     public function test_medical_summary_shows_latest_echo_and_medicines(): void

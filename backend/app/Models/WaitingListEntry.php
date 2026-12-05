@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Support\DoctorBooks;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** Shared waiting room: visible to every staff role. */
+/** Shared waiting room: every staff role; a doctor sees only their specialties' patients. */
 class WaitingListEntry extends Model
 {
     use HasUuids;
@@ -35,5 +37,10 @@ class WaitingListEntry extends Model
     public function doctor(): BelongsTo
     {
         return $this->belongsTo(Doctor::class);
+    }
+
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        return DoctorBooks::for($user)->scopeWaitingRoom($query);
     }
 }

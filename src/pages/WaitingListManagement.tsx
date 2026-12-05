@@ -1,3 +1,4 @@
+import { PatientResultRow } from "@/components/PatientPicker";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { appointmentsApi, doctorsApi, patientsApi, waitingListApi, apiErrorMessage, type PatientLite, type WaitingEntry } from "@/api/clinic";
@@ -326,10 +327,10 @@ export default function WaitingListManagement() {
                 <ChevronsUpDown className="mr-2 h-4 w-4 shrink-0 opacity-50" />
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-[500px] p-0 bg-background z-50">
+            <PopoverContent className="w-[min(32rem,calc(100vw-2rem))] p-0 bg-background z-50" dir="rtl">
               <Command shouldFilter={false}>
                 <CommandInput 
-                  placeholder="ابحث عن مريض بالاسم أو رقم الهاتف..." 
+                  placeholder="ابحث بالاسم أو رقم الهاتف أو رقم الإضبارة..." 
                   value={searchQuery}
                   onValueChange={setSearchQuery}
                 />
@@ -346,14 +347,10 @@ export default function WaitingListManagement() {
                           className="cursor-pointer"
                         >
                           <UserPlus className="ml-2 h-4 w-4" />
-                          <div className="flex-1">
-                            <div>{patient.full_name} - {patient.phone_number}</div>
-                            {appointment && (
-                              <div className="text-xs text-muted-foreground">
-                                موعد اليوم: {format(new Date(appointment.scheduled_at), "p", { locale: ar })}
-                              </div>
-                            )}
-                          </div>
+                          <PatientResultRow
+                            patient={patient}
+                            extra={appointment && <span>موعد اليوم: {format(new Date(appointment.scheduled_at), "p", { locale: ar })}</span>}
+                          />
                         </CommandItem>
                       );
                     })}

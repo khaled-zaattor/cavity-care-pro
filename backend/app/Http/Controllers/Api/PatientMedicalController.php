@@ -43,26 +43,25 @@ class PatientMedicalController extends Controller
             'living_children' => $count,
             'abortions' => $count,
             'preterm_births' => $count,
+            'cesarean_births' => $count,
+            'natural_births' => $count,
+            'last_birth_date' => ['nullable', 'date', 'before_or_equal:today'],
             'medical_history' => $text,
             'surgical_history' => $text,
             'family_history' => $text,
             'allergy_history' => $text,
             'medication_history' => $text,
             'weight_kg' => ['nullable', 'numeric', 'min:0', 'max:500'],
-            'blood_pressure' => ['nullable', 'string', 'max:20', 'regex:/^\s*\d{2,3}\s*\/\s*\d{2,3}\s*$/'],
-        ], [
-            'blood_pressure.regex' => 'اكتب الضغط بالشكل 120/80',
+            // free text (2026-12-03): "120/80", "مرتفع", "130 على 85"...
+            'blood_pressure' => ['nullable', 'string', 'max:20'],
         ]);
-        if (isset($data['blood_pressure'])) {
-            $data['blood_pressure'] = preg_replace('/\s+/', '', $data['blood_pressure']);
-        }
 
         $profile = PatientGynecologyProfile::firstOrNew(['patient_id' => $patient->id]);
         $created = ! $profile->exists;
         $profile->fill([...$data, 'updated_by' => $request->user()->id])->save();
 
         Activity::log($created ? 'created' : 'updated', 'patient', $patient->id,
-            ($created ? 'أضاف' : 'عدّل').' الملف النسائي للمريض '.$patient->full_name);
+            ($created ? 'أضاف' : 'عدّل').' السجل الطبي للمريض '.$patient->full_name);
 
         return response()->json(['data' => $profile->load('editor:id,full_name,email')]);
     }

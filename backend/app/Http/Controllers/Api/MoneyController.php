@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Appointment;
 use App\Models\ClinicSetting;
 use App\Models\Patient;
+use App\Models\PatientAccount;
 use App\Models\Payment;
 use App\Models\Treatment;
 use App\Models\TreatmentPlan;
@@ -18,6 +19,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /** Single edits to payments, treatment records and plans (PatientProfile, Appointments). */
 class MoneyController extends Controller
@@ -31,12 +33,14 @@ class MoneyController extends Controller
             'appointment_id' => ['required', 'uuid', 'exists:appointments,id'],
             'amount' => ['required', 'numeric', 'gt:0'],
             'currency' => ['required', Rule::in(['SYP', 'USD'])],
+            'patient_account_id' => ['nullable', 'uuid'],
         ]);
         $appointment = Appointment::findOrFail($data['appointment_id']);
+        self::assertAccountOf($data['patient_account_id'] ?? null, $appointment->patient_id);
         $this->authorize('view', $appointment);
         $this->authorize('store', new Payment(['doctor_id' => $appointment->doctor_id]));
 
-        $payment = $flows->createPayment($appointment, (float) $data['amount'], $data['currency'], $request->user());
+        $payment = $flows->createPayment($appointment, (float) $data['amount'], $data['currency'], $request->user(), $data['patient_account_id'] ?? null);
 
         return response()->json(['data' => $payment], 201);
     }
@@ -71,12 +75,22 @@ class MoneyController extends Controller
             ->where('appointment_id', $appointment->id)->orderByDesc('paid_at')->get()]);
     }
 
-    /** PATCH /payments/{id} {amount} — currency stays fixed, as before. */
+    /** PATCH /payments/{id} {amount?, patient_account_id?} — currency stays fixed, as before. */
     public function updatePayment(Request $request, Payment $payment): JsonResponse
     {
         $this->authorize('update', $payment);
-        MoneyLock::assertEditable($payment->paid_at, $request->user());
-        $payment->update($request->validate(['amount' => ['required', 'numeric', 'gt:0']]));
+        $data = $request->validate([
+            'amount' => ['sometimes', 'numeric', 'gt:0'],
+            'patient_account_id' => ['sometimes', 'nullable', 'uuid'],
+        ]);
+        // Moving a payment between named balances is not a money edit (the amount stays).
+        if (array_key_exists('amount', $data)) {
+            MoneyLock::assertEditable($payment->paid_at, $request->user());
+        }
+        if (array_key_exists('patient_account_id', $data)) {
+            self::assertAccountOf($data['patient_account_id'], $payment->patient_id);
+        }
+        $payment->update($data);
 
         return response()->json(['data' => $payment]);
     }
@@ -106,7 +120,11 @@ class MoneyController extends Controller
             'actual_cost_usd' => ['sometimes', 'nullable', 'numeric', 'min:0'],
             'is_completed' => ['sometimes', 'boolean'],
             'treatment_notes' => ['sometimes', 'nullable', 'string', 'max:5000'],
+            'patient_account_id' => ['sometimes', 'nullable', 'uuid'],
         ]);
+        if (array_key_exists('patient_account_id', $data)) {
+            self::assertAccountOf($data['patient_account_id'], $record->patient_id);
+        }
         foreach (['actual_cost_syp', 'actual_cost_usd'] as $k) {
             if (array_key_exists($k, $data)) {
                 $data[$k] = (float) ($data[$k] ?? 0);
@@ -179,6 +197,14 @@ class MoneyController extends Controller
         $plan->delete();
 
         return response()->json(null, 204);
+    }
+
+    /** A named balance must belong to the same patient. */
+    public static function assertAccountOf(?string $accountId, string $patientId): void
+    {
+        if ($accountId !== null && ! PatientAccount::whereKey($accountId)->where('patient_id', $patientId)->exists()) {
+            throw ValidationException::withMessages(['patient_account_id' => ['هذا الرصيد لا يخص هذا المريض']]);
+        }
     }
 
     private function unfinishedFor(TreatmentRecord $record)

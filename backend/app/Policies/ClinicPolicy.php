@@ -27,10 +27,19 @@ abstract class ClinicPolicy
         return null;
     }
 
+    /** Specialty this row belongs to, if it has one (hidden from other specialties' doctors). */
+    protected function specialtyIdOf(Model $model): ?string
+    {
+        return null;
+    }
+
     protected function inScope(User $user, Model $model): bool
     {
         $books = DoctorBooks::for($user);
         $doctorId = $this->doctorIdOf($model);
+        if ($this->scope !== 'none' && ! $books->canSeeSpecialty($doctorId, $this->specialtyIdOf($model))) {
+            return false;
+        }
 
         return match ($this->scope) {
             'books' => $books->canSeeBooks($doctorId),

@@ -1,10 +1,11 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Filter, X, Download, Upload, Columns3, CalendarX2 } from "lucide-react";
+import { Filter, X, Download, Upload, Columns3, CalendarX2, UserRound, Users, Settings2 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import * as XLSX from 'xlsx';
 import { useQueryClient } from "@tanstack/react-query";
 import { appointmentsApi, apiErrorMessage, type AppointmentStatus, type Doctor } from "@/api/clinic";
@@ -16,6 +17,8 @@ const APPOINTMENT_STATUSES: AppointmentStatus[] = ["Scheduled", "Completed", "Ca
 
 interface AppointmentsToolbarProps {
   filterDoctor: string;
+  /** The signed-in doctor's id: shows the «مواعيدي / جميع الأطباء» toggle. */
+  ownDoctorId?: string | null;
   setFilterDoctor: Dispatch<SetStateAction<string>>;
   filterStartDate: string;
   setFilterStartDate: Dispatch<SetStateAction<string>>;
@@ -34,6 +37,7 @@ interface AppointmentsToolbarProps {
 /** Header buttons: visible columns, filters popover, Excel export/import, bulk delete. */
 export function AppointmentsToolbar({
   filterDoctor,
+  ownDoctorId,
   setFilterDoctor,
   filterStartDate,
   setFilterStartDate,
@@ -50,6 +54,8 @@ export function AppointmentsToolbar({
 }: AppointmentsToolbarProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  const [optionsOpen, setOptionsOpen] = useState(false);
 
   const clearFilters = () => {
     setFilterStartDate("");
@@ -246,24 +252,81 @@ export function AppointmentsToolbar({
           </div>
         </PopoverContent>
       </Popover>
-      <Button
-        size="sm"
-        onClick={() => setIsExportColumnsDialogOpen(true)}
-        title="تصدير إلى Excel"
-        className="bg-primary hover:bg-primary/90"
-      >
-        <Download className="h-4 w-4 ml-2" />
-        تصدير
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => document.getElementById('excel-import')?.click()}
-        title="استيراد من Excel"
-      >
-        <Upload className="h-4 w-4 ml-2" />
-        استيراد
-      </Button>
+      <Dialog open={optionsOpen} onOpenChange={setOptionsOpen}>
+        <DialogTrigger asChild>
+          <Button size="sm" title="تصدير، استيراد، حذف جماعي">
+            <Settings2 className="h-4 w-4 ml-2" />
+            خيارات
+            {ownDoctorId && filterDoctor === ownDoctorId && (
+              <span className="mr-1 rounded bg-primary-foreground/20 px-1.5 text-[10px]">مواعيدي</span>
+            )}
+          </Button>
+        </DialogTrigger>
+        <DialogContent className="sm:max-w-md" dir="rtl">
+          <DialogHeader>
+            <DialogTitle>خيارات المواعيد</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            {ownDoctorId && (
+              <div className="space-y-2">
+                <div className="text-sm font-medium">عرض</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button
+                    variant={filterDoctor === ownDoctorId ? "default" : "outline"}
+                    onClick={() => {
+                      setFilterDoctor(ownDoctorId);
+                      setOptionsOpen(false);
+                    }}
+                  >
+                    <UserRound className="h-4 w-4 ml-1" />
+                    مواعيدي
+                  </Button>
+                  <Button
+                    variant={!filterDoctor || filterDoctor === "all" ? "default" : "outline"}
+                    onClick={() => {
+                      setFilterDoctor("all");
+                      setOptionsOpen(false);
+                    }}
+                  >
+                    <Users className="h-4 w-4 ml-1" />
+                    جميع الأطباء
+                  </Button>
+                </div>
+              </div>
+            )}
+            <div className="grid gap-2">
+              <OptionRow
+                icon={<Download className="h-5 w-5" />}
+                title="تصدير"
+                description="تنزيل المواعيد المعروضة (حسب الفلاتر) كملف Excel"
+                onClick={() => {
+                  setOptionsOpen(false);
+                  setIsExportColumnsDialogOpen(true);
+                }}
+              />
+              <OptionRow
+                icon={<Upload className="h-5 w-5" />}
+                title="استيراد"
+                description="إضافة مواعيد من ملف Excel"
+                onClick={() => {
+                  setOptionsOpen(false);
+                  document.getElementById("excel-import")?.click();
+                }}
+              />
+              <OptionRow
+                icon={<CalendarX2 className="h-5 w-5" />}
+                title="حذف جماعي"
+                description="حذف المواعيد بين تاريخين"
+                destructive
+                onClick={() => {
+                  setOptionsOpen(false);
+                  setIsBulkDeleteDialogOpen(true);
+                }}
+              />
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
       <input
         id="excel-import"
         type="file"
@@ -271,16 +334,37 @@ export function AppointmentsToolbar({
         onChange={handleImportFromExcel}
         className="hidden"
       />
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => setIsBulkDeleteDialogOpen(true)}
-        title="حذف مواعيد بين تاريخين"
-        className="text-destructive hover:text-destructive hover:bg-destructive/10"
-      >
-        <CalendarX2 className="h-4 w-4 ml-2" />
-        حذف جماعي
-      </Button>
     </div>
+  );
+}
+
+/** One action tile in the «خيارات» window. */
+function OptionRow({
+  icon,
+  title,
+  description,
+  onClick,
+  destructive = false,
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  onClick: () => void;
+  destructive?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex w-full items-center gap-3 rounded-lg border p-3 text-right transition-colors hover:bg-accent ${
+        destructive ? "text-destructive hover:bg-destructive/10" : ""
+      }`}
+    >
+      <span className={`rounded-md p-2 ${destructive ? "bg-destructive/10" : "bg-primary/10 text-primary"}`}>{icon}</span>
+      <span className="flex-1">
+        <span className="block font-medium">{title}</span>
+        <span className="block text-xs text-muted-foreground">{description}</span>
+      </span>
+    </button>
   );
 }

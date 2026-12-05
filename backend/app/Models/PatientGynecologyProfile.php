@@ -15,7 +15,7 @@ class PatientGynecologyProfile extends Model
 
     protected $fillable = [
         'patient_id', 'is_smoker', 'marital_status', 'pregnancies', 'living_children', 'abortions',
-        'preterm_births', 'medical_history', 'surgical_history', 'family_history', 'allergy_history',
+        'preterm_births', 'cesarean_births', 'natural_births', 'last_birth_date', 'medical_history', 'surgical_history', 'family_history', 'allergy_history',
         'medication_history', 'weight_kg', 'blood_pressure', 'updated_by',
     ];
 
@@ -27,6 +27,9 @@ class PatientGynecologyProfile extends Model
             'living_children' => 'integer',
             'abortions' => 'integer',
             'preterm_births' => 'integer',
+            'cesarean_births' => 'integer',
+            'natural_births' => 'integer',
+            'last_birth_date' => 'date:Y-m-d',
             'weight_kg' => 'float',
         ];
     }

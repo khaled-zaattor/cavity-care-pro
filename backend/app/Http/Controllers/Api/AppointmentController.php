@@ -11,6 +11,7 @@ use App\Models\TreatmentPlan;
 use App\Models\TreatmentRecord;
 use App\Services\AppointmentDeletion;
 use App\Services\TreatmentFlowService;
+use App\Support\PatientSearch;
 use App\Support\Activity;
 use App\Support\DoctorBooks;
 use App\Support\MoneyLock;
@@ -43,7 +44,7 @@ class AppointmentController extends Controller
             ->when($request->query('patient_id'), fn (Builder $q, $id) => $q->where('patient_id', $id))
             ->when($request->query('specialty_id'), fn (Builder $q, $id) => $q->where('specialty_id', $id))
             ->when($request->query('status'), fn (Builder $q, $s) => $q->where('status', $s))
-            ->when($request->query('patient_name'), fn (Builder $q, $n) => $q->whereHas('patient', fn ($p) => $p->where('full_name', 'like', "%$n%")))
+            ->when($request->query('patient_name'), fn (Builder $q, $n) => $q->whereHas('patient', fn ($p) => PatientSearch::apply($p, (string) $n, rank: false)))
             ->when($request->query('from'), fn (Builder $q, $d) => $q->where('scheduled_at', '>=', Carbon::parse($d)->utc()))
             ->when($request->query('to'), fn (Builder $q, $d) => $q->where('scheduled_at', '<=', Carbon::parse($d)->utc()))
             ->when($request->boolean('upcoming'), fn (Builder $q) => $q->where('scheduled_at', '>=', now()))
@@ -213,6 +214,7 @@ class AppointmentController extends Controller
             'tooth_numbers.*' => ['string', 'max:10'],
             ...$this->moneyAndNotesRules(),
         ]);
+        MoneyController::assertAccountOf($data['patient_account_id'] ?? null, $appointment->patient_id);
 
         return response()->json(['data' => $flows->record($appointment, $data, $request->user())], 201);
     }
@@ -243,6 +245,7 @@ class AppointmentController extends Controller
         ]);
         $plan = TreatmentPlan::findOrFail($data['treatment_plan_id']);
         $this->authorize('update', $plan);
+        MoneyController::assertAccountOf($data['patient_account_id'] ?? null, $appointment->patient_id);
 
         return response()->json(['data' => $flows->executePlan($appointment, $plan, $data, $request->user())], 201);
     }
@@ -287,6 +290,7 @@ class AppointmentController extends Controller
             'treatment_notes' => ['nullable', 'string', 'max:5000'],
             'step_ids' => ['array'],
             'step_ids.*' => ['uuid'],
+            'patient_account_id' => ['nullable', 'uuid'],
         ];
     }
 

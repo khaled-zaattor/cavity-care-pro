@@ -1,5 +1,6 @@
 import { useState, useEffect, type Dispatch, type SetStateAction } from "react";
 import { Button } from "@/components/ui/button";
+import { AccountSelect, useLatestAccountDefault } from "@/components/PatientAccounts";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -41,6 +42,8 @@ export function ExecutePlanDialog({
   setSelectedSteps,
 }: ExecutePlanDialogProps) {
   const [isExecutePlanDetailsDialogOpen, setIsExecutePlanDetailsDialogOpen] = useState(false);
+  const [accountId, setAccountId] = useState<string | null>(null);
+  useLatestAccountDefault(selectedAppointment?.patient_id, isExecutePlanDialogOpen, setAccountId);
   const [selectedTreatmentPlan, setSelectedTreatmentPlan] = useState<TreatmentPlan | null>(null);
 
   const [planExecution, setPlanExecution] = useState({
@@ -94,9 +97,12 @@ export function ExecutePlanDialog({
         notes: planExecution.notes || null,
         treatment_notes: planExecution.treatment_notes || null,
         step_ids: selectedSteps,
+        patient_account_id: accountId,
       });
     },
     onSuccess: () => {
+      setAccountId(null);
+      queryClient.invalidateQueries({ queryKey: ["patient-balance"] });
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
       queryClient.invalidateQueries({ queryKey: ["completed-steps"] });
       queryClient.invalidateQueries({ queryKey: ["treatment-plans"] });
@@ -271,6 +277,8 @@ export function ExecutePlanDialog({
                   </div>
                 </div>
               )}
+              <AccountSelect patientId={selectedAppointment?.patient_id} value={accountId} onChange={setAccountId} label="يُسجّل على رصيد"
+                    showAmounts />
 
               {planTreatmentSteps && planTreatmentSteps.length > 0 && (
                 <div>

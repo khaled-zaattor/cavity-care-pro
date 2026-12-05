@@ -6,7 +6,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Search, Plus, Calendar, FileText, Edit, Trash2, FileDown, Upload, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, Plus, Calendar, FileText, Edit, Trash2, FileDown, Upload, ChevronLeft, ChevronRight, ScanLine } from "lucide-react";
+import { MedicalRecordDialog } from "@/components/MedicalRecordDialog";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { patientsApi, apiErrorMessage, type PatientInput } from "@/api/clinic";
 import { DuplicatePatientsCleanup } from "@/components/DuplicatePatientsCleanup";
@@ -42,6 +43,9 @@ import {
 /** form state -> API body (empty strings become null) */
 const toPatientInput = (p: {
   full_name: string;
+  father_name?: string | null;
+  mother_name?: string | null;
+  husband_info?: string | null;
   date_of_birth?: string | null;
   phone_number?: string | null;
   contact?: string | null;
@@ -50,6 +54,9 @@ const toPatientInput = (p: {
   job?: string | null;
 }): PatientInput => ({
   full_name: p.full_name.trim(),
+  father_name: p.father_name?.trim() || null,
+  mother_name: p.mother_name?.trim() || null,
+  husband_info: p.husband_info?.trim() || null,
   date_of_birth: p.date_of_birth || null,
   phone_number: p.phone_number || null,
   contact: p.contact || null,
@@ -60,7 +67,11 @@ const toPatientInput = (p: {
 
 interface Patient {
   id: string;
+  file_number?: number | null;
   full_name: string;
+  father_name?: string | null;
+  mother_name?: string | null;
+  husband_info?: string | null;
   date_of_birth: string;
   phone_number: string;
   contact: string | null;
@@ -75,12 +86,16 @@ export default function Patients() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingPatient, setEditingPatient] = useState<Patient | null>(null);
+  const [recordPatient, setRecordPatient] = useState<{ id: string; name: string } | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [filterMode, setFilterMode] = useState<"all" | "duplicates" | "no_appointments">("all");
   const { isSuperAdmin } = useUserRole();
   const itemsPerPage = 20;
   const [newPatient, setNewPatient] = useState({
     full_name: "",
+    father_name: "",
+    mother_name: "",
+    husband_info: "",
     date_of_birth: "",
     phone_number: "",
     contact: "",
@@ -101,7 +116,11 @@ export default function Patients() {
       
       // تحويل البيانات إلى تنسيق مناسب للإكسل
       const dataForExcel = allPatients.map((patient) => ({
+        'رقم الإضبارة': patient.file_number ?? '-',
         'الاسم': patient.full_name,
+        'اسم الأب': patient.father_name || '-',
+        'اسم الأم': patient.mother_name || '-',
+        'معلومات الزوج': patient.husband_info || '-',
         'تاريخ الميلاد': formatDateSafe(patient.date_of_birth),
         'الهاتف': patient.phone_number,
         'العنوان': patient.address || '-',
@@ -111,7 +130,7 @@ export default function Patients() {
       }));
       
       // إنشاء ورقة عمل
-      const worksheet = XLSX.utils.json_to_sheet(dataForExcel, { header: ['الاسم', 'تاريخ الميلاد', 'الهاتف', 'العنوان', 'المهنة', 'جهة الاتصال', 'الملاحظات الطبية'] });
+      const worksheet = XLSX.utils.json_to_sheet(dataForExcel, { header: ['رقم الإضبارة', 'الاسم', 'اسم الأب', 'اسم الأم', 'تاريخ الميلاد', 'الهاتف', 'العنوان', 'المهنة', 'جهة الاتصال', 'الملاحظات الطبية'] });
       
       // تعديل اتجاه النص للغة العربية
       const range = XLSX.utils.decode_range(worksheet['!ref'] || 'A1');
@@ -306,6 +325,9 @@ export default function Patients() {
       setIsAddDialogOpen(false);
       setNewPatient({
         full_name: "",
+        father_name: "",
+        mother_name: "",
+    husband_info: "",
         date_of_birth: "",
         phone_number: "",
         contact: "",
@@ -504,6 +526,34 @@ export default function Patients() {
                   required
                 />
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label htmlFor="father_name">اسم الأب <span className="text-xs text-muted-foreground">(اختياري)</span></Label>
+                  <Input
+                    id="father_name"
+                    value={newPatient.father_name}
+                    onChange={(e) => setNewPatient({ ...newPatient, father_name: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="mother_name">اسم الأم <span className="text-xs text-muted-foreground">(اختياري)</span></Label>
+                  <Input
+                    id="mother_name"
+                    value={newPatient.mother_name}
+                    onChange={(e) => setNewPatient({ ...newPatient, mother_name: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="husband_info">معلومات الزوج <span className="text-xs text-muted-foreground">(اختياري)</span></Label>
+                <Textarea
+                  id="husband_info"
+                  rows={2}
+                  value={newPatient.husband_info}
+                  onChange={(e) => setNewPatient({ ...newPatient, husband_info: e.target.value })}
+                  placeholder="الاسم، الهاتف، العمر، زمرة الدم…"
+                />
+              </div>
               <div>
                 <Label htmlFor="date_of_birth">تاريخ الميلاد</Label>
                 <Input
@@ -574,6 +624,7 @@ export default function Patients() {
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      <TableHead className="text-right w-20">رقم الإضبارة</TableHead>
                       <TableHead className="text-right">الاسم</TableHead>
                       <TableHead className="text-right">تاريخ الميلاد</TableHead>
                       <TableHead className="text-right">الهاتف</TableHead>
@@ -592,7 +643,11 @@ export default function Patients() {
                         className={`cursor-pointer hover:bg-muted/50 ${hasNoAppointments ? "bg-destructive/10 hover:bg-destructive/20" : ""}`}
                         onClick={() => viewPatientProfile(patient.id)}
                       >
-                        <TableCell className="font-medium">{patient.full_name}</TableCell>
+                        <TableCell className="font-mono text-muted-foreground">{patient.file_number ?? "-"}</TableCell>
+                        <TableCell className="font-medium">
+                          {patient.full_name}
+                          {patient.father_name && <span className="block text-xs font-normal text-muted-foreground">اسم الأب: {patient.father_name}</span>}
+                        </TableCell>
                         <TableCell>{formatDateSafe(patient.date_of_birth)}</TableCell>
                         <TableCell>{patient.phone_number}</TableCell>
                         <TableCell>{patient.address || "-"}</TableCell>
@@ -615,6 +670,14 @@ export default function Patients() {
                             >
                               <FileText className="h-4 w-4 ml-1" />
                               الملف الشخصي
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setRecordPatient({ id: patient.id, name: patient.full_name })}
+                            >
+                              <ScanLine className="h-4 w-4 ml-1" />
+                              السجل الطبي
                             </Button>
                             <AlertDialog>
                               <AlertDialogTrigger asChild>
@@ -677,6 +740,14 @@ export default function Patients() {
                              onClick={() => viewPatientProfile(patient.id)}
                            >
                              <FileText className="h-4 w-4" />
+                           </Button>
+                           <Button
+                             variant="outline"
+                             size="sm"
+                             title="السجل الطبي"
+                             onClick={() => setRecordPatient({ id: patient.id, name: patient.full_name })}
+                           >
+                             <ScanLine className="h-4 w-4" />
                            </Button>
                            <AlertDialog>
                              <AlertDialogTrigger asChild>
@@ -813,6 +884,34 @@ export default function Patients() {
                   required
                 />
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label htmlFor="edit_father_name">اسم الأب <span className="text-xs text-muted-foreground">(اختياري)</span></Label>
+                  <Input
+                    id="edit_father_name"
+                    value={editingPatient.father_name || ""}
+                    onChange={(e) => setEditingPatient({ ...editingPatient, father_name: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit_mother_name">اسم الأم <span className="text-xs text-muted-foreground">(اختياري)</span></Label>
+                  <Input
+                    id="edit_mother_name"
+                    value={editingPatient.mother_name || ""}
+                    onChange={(e) => setEditingPatient({ ...editingPatient, mother_name: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="edit_husband_info">معلومات الزوج <span className="text-xs text-muted-foreground">(اختياري)</span></Label>
+                <Textarea
+                  id="edit_husband_info"
+                  rows={2}
+                  value={editingPatient.husband_info || ""}
+                  onChange={(e) => setEditingPatient({ ...editingPatient, husband_info: e.target.value })}
+                  placeholder="الاسم، الهاتف، العمر، زمرة الدم…"
+                />
+              </div>
               <div>
                 <Label htmlFor="edit_date_of_birth">تاريخ الميلاد</Label>
                 <Input
@@ -871,6 +970,12 @@ export default function Patients() {
           )}
         </DialogContent>
       </Dialog>
+      <MedicalRecordDialog
+        patientId={recordPatient?.id}
+        patientName={recordPatient?.name}
+        open={!!recordPatient}
+        onOpenChange={(open) => !open && setRecordPatient(null)}
+      />
     </div>
   );
 }

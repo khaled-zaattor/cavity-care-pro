@@ -5,6 +5,8 @@ import { FileText } from "lucide-react";
 import type { Appointment, Balance, Doctor, Patient, Treatment } from "@/api/clinic";
 import { fmtDate } from "./utils";
 import { ScheduleAppointmentDialog } from "./ScheduleAppointmentDialog";
+import { BalanceBreakdown, ManageAccountsDialog } from "@/components/PatientAccounts";
+import { useUserRole } from "@/hooks/useUserRole";
 import { TreatmentPlanDialog } from "./TreatmentPlanDialog";
 
 interface PatientInfoCardsProps {
@@ -31,6 +33,7 @@ export function PatientInfoCards({
   setIsPrescriptionOpen,
   showError,
 }: PatientInfoCardsProps) {
+  const { canManagePayments } = useUserRole();
   return (
     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
       <Card>
@@ -38,6 +41,26 @@ export function PatientInfoCards({
           <CardTitle>معلومات المريض</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
+          {patient.file_number != null && (
+            <div>
+              <strong>رقم الإضبارة:</strong> <span className="font-mono">{patient.file_number}</span>
+            </div>
+          )}
+          {patient.father_name && (
+            <div>
+              <strong>اسم الأب:</strong> {patient.father_name}
+            </div>
+          )}
+          {patient.mother_name && (
+            <div>
+              <strong>اسم الأم:</strong> {patient.mother_name}
+            </div>
+          )}
+          {patient.husband_info && (
+            <div className="whitespace-pre-wrap">
+              <strong>معلومات الزوج:</strong> {patient.husband_info}
+            </div>
+          )}
           <div>
             <strong>تاريخ الميلاد:</strong> {fmtDate(patient.date_of_birth)}
           </div>
@@ -59,7 +82,7 @@ export function PatientInfoCards({
 
       <Card>
         <CardHeader>
-          <CardTitle>الرصيد</CardTitle>
+          <CardTitle>الرصيد الإجمالي</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="space-y-2">
@@ -75,6 +98,7 @@ export function PatientInfoCards({
               </div>
               <p className="text-xs text-muted-foreground">{balance?.usd && balance.usd > 0 ? 'مستحق بالدولار' : 'رصيد زائد بالدولار'}</p>
             </div>
+            <BalanceBreakdown balance={balance} />
             {balance?.by_books && balance.by_books.length > 1 && (
               <div className="border-t pt-2 space-y-1 text-xs">
                 {balance.by_books.map((b) => (
@@ -100,6 +124,11 @@ export function PatientInfoCards({
                     </span>
                   </div>
                 ))}
+              </div>
+            )}
+            {canManagePayments && (
+              <div className="pt-2">
+                <ManageAccountsDialog patientId={patientId} balance={balance} />
               </div>
             )}
           </div>

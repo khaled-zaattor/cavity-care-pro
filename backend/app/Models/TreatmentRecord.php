@@ -14,7 +14,7 @@ class TreatmentRecord extends Model
     use HasUuids, SoftDeletes;
 
     protected $fillable = [
-        'appointment_id', 'patient_id', 'doctor_id', 'specialty_id', 'treatment_id', 'sub_treatment_id',
+        'appointment_id', 'patient_id', 'doctor_id', 'specialty_id', 'patient_account_id', 'treatment_id', 'sub_treatment_id',
         'tooth_number', 'actual_cost_syp', 'actual_cost_usd', 'is_completed', 'performed_at', 'treatment_notes',
     ];
 
@@ -56,6 +56,8 @@ class TreatmentRecord extends Model
     /** Books visibility (Supabase can_see_doctor_books) on the doctor snapshot. */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        return DoctorBooks::for($user)->scopeBooks($query, 'treatment_records.doctor_id');
+        $books = DoctorBooks::for($user);
+
+        return $books->scopeSpecialty($books->scopeBooks($query, 'treatment_records.doctor_id'), 'treatment_records.specialty_id', 'treatment_records.doctor_id');
     }
 }

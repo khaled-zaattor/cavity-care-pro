@@ -40,6 +40,7 @@ class DoctorController extends Controller
         $data = $this->validated($request);
 
         $doctor = DB::transaction(function () use ($data) {
+            $this->releaseFromDeletedDoctors($data['user_id'] ?? null);
             $doctor = Doctor::create($data);
             $this->syncSpecialties($doctor, $data);
 
@@ -56,6 +57,7 @@ class DoctorController extends Controller
         $data = $this->validated($request, $doctor);
 
         DB::transaction(function () use ($doctor, $data) {
+            $this->releaseFromDeletedDoctors($data['user_id'] ?? null);
             $doctor->update($data);
             $this->syncSpecialties($doctor, $data);
         });
@@ -64,14 +66,44 @@ class DoctorController extends Controller
         return $this->show($request, $doctor->fresh());
     }
 
-    /** Soft delete: appointments and money history stay intact. */
-    public function destroy(Doctor $doctor): JsonResponse
+    /**
+     * Soft delete: appointments and money history stay intact. The doctor's
+     * login goes with them (hard delete; the activity log keeps the name and
+     * every other users FK is nullOnDelete). A system admin's login, or the
+     * caller's own, is only unlinked.
+     */
+    public function destroy(Request $request, Doctor $doctor): JsonResponse
     {
         $this->authorize('delete', $doctor);
-        $doctor->delete();
+        $login = $doctor->user;
+        $me = $request->user();
+        $deleteLogin = $login && ! $login->isSuperAdmin() && $login->id !== $me->id;
+        if ($deleteLogin && ! $me->isSuperAdmin()) {
+            return response()->json(['message' => 'لهذا الطبيب حساب دخول؛ حذفه مع حسابه لمدير النظام فقط'], 403);
+        }
+
+        DB::transaction(function () use ($doctor, $login, $deleteLogin) {
+            $doctor->update(['user_id' => null]);
+            $doctor->delete();
+            if ($deleteLogin) {
+                DB::table('sessions')->where('user_id', $login->id)->delete();
+                $login->delete();
+            }
+        });
         DoctorBooks::flush();
 
         return response()->json(null, 204);
+    }
+
+    /**
+     * A login still held by a soft-deleted doctor (deleted before logins were
+     * removed with their doctor) is free to link again.
+     */
+    private function releaseFromDeletedDoctors(?string $userId): void
+    {
+        if ($userId) {
+            Doctor::onlyTrashed()->where('user_id', $userId)->update(['user_id' => null]);
+        }
     }
 
     private function present(Doctor $d, Request $request): array
@@ -109,7 +141,7 @@ class DoctorController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'phone_number' => ['nullable', 'string', 'max:50'],
             'has_own_books' => ['sometimes', 'boolean'],
-            'user_id' => ['nullable', 'uuid', 'exists:users,id', Rule::unique('doctors', 'user_id')->ignore($doctor)],
+            'user_id' => ['nullable', 'uuid', 'exists:users,id', Rule::unique('doctors', 'user_id')->ignore($doctor)->whereNull('deleted_at')],
             'print_header' => ['nullable', 'string', 'max:2000'],
             'specialty_ids' => [$required, 'array', 'min:1'],
             'specialty_ids.*' => ['uuid', 'exists:specialties,id'],

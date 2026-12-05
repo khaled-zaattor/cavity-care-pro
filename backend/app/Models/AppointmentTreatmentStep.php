@@ -26,6 +26,7 @@ class AppointmentTreatmentStep extends Model
 
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        return $query->whereHas('appointment', fn (Builder $q) => DoctorBooks::for($user)->scopeBooks($q, 'appointments.doctor_id'));
+        return $query->whereHas('appointment', fn (Builder $q) => DoctorBooks::for($user)->scopeSpecialty(
+            DoctorBooks::for($user)->scopeBooks($q, 'appointments.doctor_id'), 'appointments.specialty_id', 'appointments.doctor_id'));
     }
 }

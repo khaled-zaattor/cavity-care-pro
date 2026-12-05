@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
@@ -10,6 +10,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { appointmentsApi, type Appointment, type Doctor } from "@/api/clinic";
+import { useUserRole } from "@/hooks/useUserRole";
+import { defaultDoctorId } from "@/lib/defaultDoctor";
 
 interface ScheduleAppointmentDialogProps {
   patientId: string;
@@ -30,6 +32,17 @@ export function ScheduleAppointmentDialog({ patientId, doctors, patientFutureApp
     scheduled_at: "",
     notes: "",
   });
+
+  // Starts on the signed-in doctor, else the first doctor in the list
+  const { doctorId: myDoctorId } = useUserRole();
+  useEffect(() => {
+    if (!isAppointmentDialogOpen || newAppointment.doctor_id) return;
+    const id = defaultDoctorId(doctors, myDoctorId);
+    if (!id) return;
+    const doctor = doctors?.find((d) => d.id === id);
+    const primary = doctor?.specialties?.find((s) => s.is_primary)?.id ?? doctor?.primary_specialty_id ?? "";
+    setNewAppointment((a) => (a.doctor_id ? a : { ...a, doctor_id: id, specialty_id: primary }));
+  }, [isAppointmentDialogOpen, newAppointment.doctor_id, doctors, myDoctorId]);
 
   const selectedAppointmentDoctor = doctors?.find((d) => d.id === newAppointment.doctor_id);
   const doctorSpecialties = selectedAppointmentDoctor?.specialties ?? [];

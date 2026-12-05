@@ -9,6 +9,7 @@ import { moneyApi, apiErrorMessage, type Appointment, type Currency } from "@/ap
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
 import { format } from "date-fns";
+import { AccountSelect, useLatestAccountDefault } from "@/components/PatientAccounts";
 
 interface AddPaymentDialogProps {
   isAddPaymentDialogOpen: boolean;
@@ -24,6 +25,8 @@ export function AddPaymentDialog({
 }: AddPaymentDialogProps) {
   const [newPaymentAmount, setNewPaymentAmount] = useState("");
   const [newPaymentCurrency, setNewPaymentCurrency] = useState("SYP");
+  const [accountId, setAccountId] = useState<string | null>(null);
+  useLatestAccountDefault(selectedAppointment?.patient_id, isAddPaymentDialogOpen, setAccountId);
 
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -31,9 +34,11 @@ export function AddPaymentDialog({
   // Mutation to add payment
   const addPaymentMutation = useMutation({
     mutationFn: ({ appointmentId, amount, currency }: { appointmentId: string; amount: number; currency: string }) =>
-      moneyApi.addPayment({ appointment_id: appointmentId, amount, currency: currency as Currency }),
+      moneyApi.addPayment({ appointment_id: appointmentId, amount, currency: currency as Currency, patient_account_id: accountId }),
     onSuccess: (payment) => {
       queryClient.invalidateQueries({ queryKey: ["appointments"] });
+      queryClient.invalidateQueries({ queryKey: ["patient-balance"] });
+      setAccountId(null);
       setIsAddPaymentDialogOpen(false);
       setNewPaymentAmount("");
       setNewPaymentCurrency("SYP");
@@ -106,6 +111,7 @@ export function AddPaymentDialog({
                   </Select>
                 </div>
               </div>
+              <AccountSelect patientId={selectedAppointment.patient_id} value={accountId} onChange={setAccountId} label="تُسجّل على رصيد" alwaysShow showAmounts />
               <div className="flex gap-2 justify-end">
                 <Button
                   type="button"

@@ -173,6 +173,7 @@ export default function Doctors() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["doctors"] });
       queryClient.invalidateQueries({ queryKey: ["independent-doctors"] });
+      queryClient.invalidateQueries({ queryKey: ["doctor-role-users"] });
       setIsAddDialogOpen(false);
       toast({ title: "نجح", description: "تم إضافة الدكتور بنجاح" });
     },
@@ -184,6 +185,7 @@ export default function Doctors() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["doctors"] });
       queryClient.invalidateQueries({ queryKey: ["independent-doctors"] });
+      queryClient.invalidateQueries({ queryKey: ["doctor-role-users"] });
       setIsEditDialogOpen(false);
       setEditingDoctor(null);
       toast({ title: "نجح", description: "تم تحديث بيانات الدكتور بنجاح" });
@@ -196,6 +198,7 @@ export default function Doctors() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["doctors"] });
       queryClient.invalidateQueries({ queryKey: ["independent-doctors"] });
+      queryClient.invalidateQueries({ queryKey: ["doctor-role-users"] });
       toast({ title: "نجح", description: "تم حذف الدكتور بنجاح" });
     },
     onError: (e) => toast({ title: "خطأ", description: apiErrorMessage(e), variant: "destructive" }),
@@ -250,6 +253,11 @@ export default function Doctors() {
           <AlertDialogTitle>تأكيد الحذف</AlertDialogTitle>
           <AlertDialogDescription>
             هل أنت متأكد من حذف الدكتور {doctor.full_name}؟ تبقى مواعيده وحساباته السابقة محفوظة.
+            {doctor.user_id && (
+              <span className="block mt-2 font-medium text-destructive">
+                سيُحذف معه حساب الدخول المرتبط{doctor.user?.email ? ` (${doctor.user.email})` : ""} ولن يتمكن من تسجيل الدخول.
+              </span>
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -298,14 +306,15 @@ export default function Doctors() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={NO_USER}>بدون حساب</SelectItem>
-            {doctorUsers?.map((u) => (
+            {/* only logins no other doctor uses (plus this doctor's own) */}
+            {doctorUsers?.filter((u) => !u.doctor || u.doctor.id === form.id || u.id === form.user_id).map((u) => (
               <SelectItem key={u.id} value={u.id}>
                 {u.full_name || u.email} {u.full_name && u.email ? `(${u.email})` : ""}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
-        <p className="text-xs text-muted-foreground mt-1">المستخدمون الذين لديهم دور "طبيب" فقط</p>
+        <p className="text-xs text-muted-foreground mt-1">حسابات بدور "طبيب" غير مرتبطة بطبيب آخر</p>
       </div>
       <div className="flex items-center justify-between rounded-md border p-3">
         <div>

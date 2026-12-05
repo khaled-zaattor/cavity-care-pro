@@ -14,4 +14,9 @@ class AppointmentPolicy extends ClinicPolicy
     {
         return $model->doctor_id;
     }
+
+    protected function specialtyIdOf(Model $model): ?string
+    {
+        return $model->specialty_id;
+    }
 }

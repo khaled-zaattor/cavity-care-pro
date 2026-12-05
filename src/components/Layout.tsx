@@ -35,6 +35,7 @@ export const Layout = ({ children }: LayoutProps) => {
   const subPages: [string, string][] = [
     ["/patient-profile/", "ملف المريض"],
     ["/doctor-profile/", "ملف الطبيب"],
+    ["/medical-file/", "الإضبارة الطبية"],
   ];
   const currentPage =
     navItems.find(item => item.path === location.pathname)?.label ||

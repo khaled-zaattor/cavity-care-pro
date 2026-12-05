@@ -1,20 +1,20 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, type Dispatch, type SetStateAction } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Plus, Check, ChevronsUpDown } from "lucide-react";
+import { Plus } from "lucide-react";
+import { PatientPicker } from "@/components/PatientPicker";
 import { useUserRole } from "@/hooks/useUserRole";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { appointmentsApi, patientsApi, apiErrorMessage, type Appointment, type Doctor } from "@/api/clinic";
+import { appointmentsApi, apiErrorMessage, type Appointment, type Doctor } from "@/api/clinic";
 import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import type { AppointmentForm } from "./utils";
+import { defaultDoctorId } from "@/lib/defaultDoctor";
 
 /** Description for a create/update toast: success text plus any nearby appointments of the same doctor (warning only). */
 function conflictsDescription(message: string, conflicts: Appointment["conflicts"]) {
@@ -57,18 +57,10 @@ export function AppointmentFormDialog({
   resetAppointmentForm,
   doctors,
 }: AppointmentFormDialogProps) {
-  const [openPatientCombobox, setOpenPatientCombobox] = useState(false);
-  const [patientSearchQuery, setPatientSearchQuery] = useState("");
 
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { isIndependentDoctor, doctorId: myDoctorId } = useUserRole();
-
-  const { data: patients } = useQuery({
-    queryKey: ["patients-search", patientSearchQuery],
-    queryFn: () => patientsApi.search(patientSearchQuery.trim()),
-    enabled: isDialogOpen,
-  });
 
   // Query to get future appointments for selected patient
   const { data: patientFutureAppointments } = useQuery({
@@ -80,6 +72,21 @@ export function AppointmentFormDialog({
     },
     enabled: !!newAppointment.patient_id,
   });
+
+  // Doctors this user may book for (independent doctors: only themselves)
+  const bookableDoctors = useMemo(
+    () => doctors?.filter((doctor) => !isIndependentDoctor || doctor.id === myDoctorId),
+    [doctors, isIndependentDoctor, myDoctorId],
+  );
+
+  // A new appointment starts on the signed-in doctor, else the first doctor in the list
+  useEffect(() => {
+    if (!isDialogOpen || editingAppointment || newAppointment.doctor_id) return;
+    const id = defaultDoctorId(bookableDoctors, myDoctorId);
+    if (!id) return;
+    const doctor = doctors?.find((d) => d.id === id);
+    setNewAppointment((a) => (a.doctor_id ? a : { ...a, doctor_id: id, specialty_id: doctor?.primary_specialty_id || "" }));
+  }, [isDialogOpen, editingAppointment, newAppointment.doctor_id, bookableDoctors, doctors, myDoctorId, setNewAppointment]);
 
   // Doctor chosen in the create/edit dialog (specialty select only when they have several)
   const formDoctor = doctors?.find((d) => d.id === newAppointment.doctor_id);
@@ -152,7 +159,6 @@ export function AppointmentFormDialog({
       if (!open) {
         setEditingAppointment(null);
         resetAppointmentForm();
-        setPatientSearchQuery("");
       }
     }}>
       <DialogTrigger asChild>
@@ -168,57 +174,14 @@ export function AppointmentFormDialog({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <Label htmlFor="patient_id">المريض</Label>
-            <Popover open={openPatientCombobox} onOpenChange={setOpenPatientCombobox}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  role="combobox"
-                  aria-expanded={openPatientCombobox}
-                  className="w-full justify-between"
-                >
-                  {newAppointment.patient_id
-                    ? (selectedPatientLabel ||
-                      patients?.find((patient) => patient.id === newAppointment.patient_id)?.full_name)
-                    : "ابحث عن مريض..."}
-                  <ChevronsUpDown className="mr-2 h-4 w-4 shrink-0 opacity-50" />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="z-50 w-full p-0 bg-background" align="start">
-                <Command shouldFilter={false}>
-                  <CommandInput
-                    placeholder="ابحث عن مريض..."
-                    className="h-9"
-                    value={patientSearchQuery}
-                    onValueChange={setPatientSearchQuery}
-                  />
-                  <CommandList className="max-h-72 overflow-auto">
-                    <CommandEmpty>لم يتم العثور على مريض</CommandEmpty>
-                    <CommandGroup>
-                      {patients?.map((patient) => (
-                        <CommandItem
-                          key={patient.id}
-                          value={patient.full_name}
-                          onSelect={() => {
-                            setNewAppointment({ ...newAppointment, patient_id: patient.id });
-                            setSelectedPatientLabel(patient.full_name);
-                            setOpenPatientCombobox(false);
-                            setPatientSearchQuery("");
-                          }}
-                        >
-                          {patient.full_name}
-                          <Check
-                            className={cn(
-                              "mr-auto h-4 w-4",
-                              newAppointment.patient_id === patient.id ? "opacity-100" : "opacity-0"
-                            )}
-                          />
-                        </CommandItem>
-                      ))}
-                    </CommandGroup>
-                  </CommandList>
-                </Command>
-              </PopoverContent>
-            </Popover>
+            <PatientPicker
+              value={newAppointment.patient_id}
+              label={selectedPatientLabel}
+              onChange={(patient) => {
+                setNewAppointment({ ...newAppointment, patient_id: patient.id });
+                setSelectedPatientLabel(patient.full_name);
+              }}
+            />
 
             {/* Display future appointments for selected patient */}
             {newAppointment.patient_id && patientFutureAppointments && patientFutureAppointments.length > 0 && (
@@ -266,7 +229,7 @@ export function AppointmentFormDialog({
               </SelectTrigger>
               <SelectContent>
                 {/* Independent doctors can only book appointments for themselves */}
-                {doctors?.filter((doctor) => !isIndependentDoctor || doctor.id === myDoctorId).map((doctor) => (
+                {bookableDoctors?.map((doctor) => (
                   <SelectItem key={doctor.id} value={doctor.id}>
                     {doctor.full_name} - {doctor.specialty}
                   </SelectItem>

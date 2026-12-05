@@ -48,6 +48,8 @@ class Appointment extends Model
     /** Schedule visibility (Supabase can_see_doctor_schedule). */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
-        return DoctorBooks::for($user)->scopeSchedule($query, 'appointments.doctor_id');
+        $books = DoctorBooks::for($user);
+
+        return $books->scopeSpecialty($books->scopeSchedule($query, 'appointments.doctor_id'), 'appointments.specialty_id', 'appointments.doctor_id');
     }
 }

@@ -11,7 +11,6 @@ import { PatientPrescriptions } from "@/components/PatientPrescriptions";
 import { PatientFiles } from "@/components/PatientFiles";
 import { PatientTimeline } from "@/components/PatientTimeline";
 import { PrescriptionDialog } from "@/components/PrescriptionDialog";
-import { GynecologyProfileCard } from "@/components/GynecologyProfileCard";
 import { PatientMedicalRecord } from "@/components/PatientMedicalRecord";
 import {
   apiErrorMessage,
@@ -32,9 +31,7 @@ export default function PatientProfile() {
   const { patientId = "" } = useParams();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { canManagePayments, isSuperAdmin, userRole, isDentalOnlyDoctor } = useUserRole();
-  // الملف النسائي and echo images: everyone except doctors who only practise dentistry
-  const showGynecology = !isDentalOnlyDoctor;
+  const { canManagePayments, isSuperAdmin, userRole } = useUserRole();
   const canPrescribe = userRole === "super_admin" || userRole === "doctor";
   const [isPrescriptionOpen, setIsPrescriptionOpen] = useState(false);
 
@@ -223,8 +220,7 @@ export default function PatientProfile() {
 
       {(activeSection === "all" || activeSection === "timeline") && patientId && (
         <>
-          {showGynecology && <GynecologyProfileCard patientId={patientId} />}
-          <PatientMedicalRecord patientId={patientId} showEcho={showGynecology} />
+          <PatientMedicalRecord patientId={patientId} />
         </>
       )}
 
@@ -269,6 +265,7 @@ export default function PatientProfile() {
       )}
 
       <PaymentDialogs
+        patientId={patientId}
         selectedAppointmentId={selectedAppointmentId}
         isPaymentDialogOpen={isPaymentDialogOpen}
         setIsPaymentDialogOpen={setIsPaymentDialogOpen}

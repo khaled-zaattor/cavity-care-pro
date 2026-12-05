@@ -58,7 +58,13 @@ export interface Doctor {
 
 export interface Patient {
   id: string;
+  /** رقم الإضبارة: shared by all of the patient's specialty files */
+  file_number: number | null;
   full_name: string;
+  father_name: string | null;
+  mother_name: string | null;
+  /** معلومات الزوج (optional free text) */
+  husband_info: string | null;
   date_of_birth: string | null;
   phone_number: string | null;
   address: string | null;
@@ -75,6 +81,8 @@ export interface PatientLite {
   id: string;
   full_name: string;
   phone_number: string | null;
+  file_number?: number | null;
+  father_name?: string | null;
 }
 
 export interface SubTreatmentStep {
@@ -115,6 +123,7 @@ export interface Payment {
   amount: number;
   currency: Currency;
   paid_at: string;
+  patient_account_id?: string | null;
   notes?: string | null;
   appointment?: { id: string; scheduled_at: string; doctor_id?: string; doctor?: { id: string; full_name: string } | null; patient?: { id: string; full_name: string } | null };
 }
@@ -128,6 +137,7 @@ export interface TreatmentRecord {
   treatment_id: string;
   sub_treatment_id: string;
   tooth_number: string | null;
+  patient_account_id?: string | null;
   actual_cost_syp: number | null;
   actual_cost_usd: number | null;
   is_completed: boolean;
@@ -194,6 +204,8 @@ export interface Balance {
   total_paid_usd: number;
   by_books: { doctor_id: string | null; name: string; syp: number; usd: number }[];
   by_specialty: { specialty_id: string | null; name: string; syp: number; usd: number }[];
+  /** named balances; account_id null = الرصيد العام */
+  by_account: { account_id: string | null; name: string; cost_syp: number; cost_usd: number; paid_syp: number; paid_usd: number; syp: number; usd: number }[];
 }
 
 export interface WaitingEntry {
@@ -306,7 +318,16 @@ export const catalogApi = {
   removeStep: (id: string) => api.delete(`/sub-treatment-steps/${id}`),
 };
 
-export type PatientInput = Partial<Omit<Patient, "id" | "created_at" | "updated_at">>;
+export type PatientInput = Partial<Omit<Patient, "id" | "created_at" | "updated_at" | "file_number">>;
+
+/** A named balance of a patient (أرصدة المريض) */
+export interface PatientAccount {
+  id: string;
+  patient_id: string;
+  name: string;
+  notes: string | null;
+  created_at: string;
+}
 
 export const patientsApi = {
   list: (params: { search?: string; filter?: "duplicates" | "no_appointments"; page?: number; per_page?: number } = {}) =>
@@ -331,6 +352,12 @@ export const patientsApi = {
   balance: (id: string) => d(api.get<Data<Balance>>(`/patients/${id}/balance`)),
   plans: (id: string, pending = false) => d(api.get<Data<TreatmentPlan[]>>(`/patients/${id}/treatment-plans`, { pending: pending ? 1 : undefined })),
   unfinished: (id: string) => d(api.get<Data<UnfinishedTreatment[]>>(`/patients/${id}/unfinished`)),
+  accounts: (id: string) => d(api.get<Data<PatientAccount[]>>(`/patients/${id}/accounts`)),
+  createAccount: (id: string, body: { name: string; notes?: string | null }) =>
+    d(api.post<Data<PatientAccount>>(`/patients/${id}/accounts`, body)),
+  updateAccount: (accountId: string, body: { name?: string; notes?: string | null }) =>
+    d(api.patch<Data<PatientAccount>>(`/patient-accounts/${accountId}`, body)),
+  removeAccount: (accountId: string) => api.delete(`/patient-accounts/${accountId}`),
 };
 
 export interface AppointmentFilters {
@@ -354,6 +381,8 @@ export interface TreatmentInput {
   notes?: string | null;
   treatment_notes?: string | null;
   step_ids?: string[];
+  /** named balance (null = general balance) */
+  patient_account_id?: string | null;
 }
 
 export const appointmentsApi = {
@@ -386,10 +415,12 @@ export const appointmentsApi = {
 };
 
 export const moneyApi = {
-  addPayment: (body: { appointment_id: string; amount: number; currency: Currency }) => d(api.post<Data<Payment>>("/payments", body)),
+  addPayment: (body: { appointment_id: string; amount: number; currency: Currency; patient_account_id?: string | null }) =>
+    d(api.post<Data<Payment>>("/payments", body)),
   updatePayment: (id: string, amount: number) => d(api.patch<Data<Payment>>(`/payments/${id}`, { amount })),
+  movePayment: (id: string, patient_account_id: string | null) => d(api.patch<Data<Payment>>(`/payments/${id}`, { patient_account_id })),
   removePayment: (id: string) => api.delete(`/payments/${id}`),
-  updateRecord: (id: string, body: Partial<Pick<TreatmentRecord, "actual_cost_syp" | "actual_cost_usd" | "is_completed" | "treatment_notes">>) =>
+  updateRecord: (id: string, body: Partial<Pick<TreatmentRecord, "actual_cost_syp" | "actual_cost_usd" | "is_completed" | "treatment_notes" | "patient_account_id">>) =>
     d(api.patch<Data<TreatmentRecord>>(`/treatment-records/${id}`, body)),
   removeRecord: (id: string) => api.delete(`/treatment-records/${id}`),
   createPlan: (body: { patient_id: string; treatment_id: string; sub_treatment_id: string; tooth_numbers?: string[] }) =>
@@ -679,6 +710,10 @@ export interface GynecologyProfile {
   living_children: number | null;
   abortions: number | null;
   preterm_births: number | null;
+  cesarean_births: number | null;
+  natural_births: number | null;
+  /** YYYY-MM-DD */
+  last_birth_date: string | null;
   medical_history: string | null;
   surgical_history: string | null;
   family_history: string | null;

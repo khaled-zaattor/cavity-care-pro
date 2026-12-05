@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Download, Receipt } from "lucide-react";
+import { ArrowLeft, Download, FolderOpen, Receipt } from "lucide-react";
 import { useUserRole } from "@/hooks/useUserRole";
 import type { Patient } from "@/api/clinic";
 
@@ -30,6 +30,10 @@ export function PatientHeader({ patient, patientId, activeSection, setActiveSect
 
       {/* Secondary Navigation Menu - Inline */}
       <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => navigate(`/medical-file/${patientId}`)}>
+          <FolderOpen className="ml-2 h-4 w-4" />
+          الإضبارة الطبية{patient.file_number != null && <span className="mr-1 font-mono opacity-80">#{patient.file_number}</span>}
+        </Button>
         <Button
           variant="secondary"
           size="sm"

@@ -14,7 +14,7 @@ class Payment extends Model
     use HasUuids, SoftDeletes;
 
     protected $fillable = [
-        'appointment_id', 'patient_id', 'doctor_id', 'specialty_id', 'amount', 'currency',
+        'appointment_id', 'patient_id', 'doctor_id', 'specialty_id', 'patient_account_id', 'amount', 'currency',
         'method', 'received_by', 'notes', 'paid_at',
     ];
 

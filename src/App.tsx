@@ -7,8 +7,10 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Layout } from "@/components/Layout";
 import { AuthWrapper } from "@/components/AuthWrapper";
 import Index from "./pages/Index";
+import Dashboard from "./pages/Dashboard";
 import Patients from "./pages/Patients";
 import PatientProfile from "./pages/PatientProfile";
+import MedicalFile from "./pages/MedicalFile";
 import Doctors from "./pages/Doctors";
 import DoctorProfile from "./pages/DoctorProfile";
 import Appointments from "./pages/Appointments";
@@ -47,8 +49,10 @@ const App = () => (
         <AuthWrapper>
           <Routes>
             <Route path="/" element={<Index />} />
+            <Route path="/dashboard" element={<Layout><Dashboard /></Layout>} />
             <Route path="/patients" element={<Layout><Patients /></Layout>} />
             <Route path="/patient-profile/:patientId" element={<Layout><PatientProfile /></Layout>} />
+            <Route path="/medical-file/:patientId" element={<Layout><MedicalFile /></Layout>} />
             <Route path="/doctors" element={<Layout><Doctors /></Layout>} />
             <Route path="/doctor-profile/:doctorId" element={<Layout><DoctorProfile /></Layout>} />
             <Route path="/appointments" element={<Layout><Appointments /></Layout>} />

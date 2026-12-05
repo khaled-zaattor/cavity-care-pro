@@ -28,8 +28,8 @@ const navGroups: { label: string; items: NavItem[] }[] = [
   {
     label: "الاستقبال",
     items: [
-      { path: "/", label: "لوحة التحكم", icon: LayoutDashboard, allowedRoles: ALL_ROLES },
       { path: "/appointments", label: "المواعيد", icon: Calendar, allowedRoles: ['super_admin', 'doctor', 'dentist_assistant'] },
+      { path: "/dashboard", label: "لوحة التحكم", icon: LayoutDashboard, allowedRoles: ALL_ROLES },
       { path: "/waiting-list-management", label: "إدارة لائحة الانتظار", icon: ListChecks, allowedRoles: ALL_ROLES },
       { path: "/waiting-list-display", label: "عرض لائحة الانتظار", icon: MonitorPlay, allowedRoles: ALL_ROLES },
     ],
@@ -69,7 +69,7 @@ const navGroups: { label: string; items: NavItem[] }[] = [
 
 // Independent doctors (own books) see only these pages
 const independentDoctorPaths = [
-  "/",
+  "/dashboard",
   "/patients",
   "/appointments",
   "/attendance",
@@ -99,7 +99,7 @@ export function AppSidebar() {
     .map((g) => ({ ...g, items: g.items.filter(canSee) }))
     .filter((g) => g.items.length > 0);
 
-  const isActive = (path: string) => currentPath === path;
+  const isActive = (path: string) => currentPath === path || (path === "/dashboard" && currentPath === "/");
   const isCollapsed = state === "collapsed";
 
   const getNavCls = (active: boolean) =>

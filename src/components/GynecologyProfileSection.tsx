@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Edit, HeartPulse } from "lucide-react";
+import { ClipboardList, Edit, HeartPulse } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -12,7 +11,7 @@ import { toast } from "@/hooks/use-toast";
 import { apiErrorMessage, medicalApi, type GynecologyProfile } from "@/api/clinic";
 import { fmtDate } from "@/pages/patient-profile/utils";
 
-type CountKey = "pregnancies" | "living_children" | "abortions" | "preterm_births";
+type CountKey = "pregnancies" | "living_children" | "abortions" | "preterm_births" | "cesarean_births" | "natural_births";
 type HistoryKey = "medical_history" | "surgical_history" | "family_history" | "allergy_history" | "medication_history";
 
 const COUNTS: { key: CountKey; label: string }[] = [
@@ -20,6 +19,8 @@ const COUNTS: { key: CountKey; label: string }[] = [
   { key: "living_children", label: "عدد الأولاد الأحياء" },
   { key: "abortions", label: "عدد الإجهاضات" },
   { key: "preterm_births", label: "عدد الولادات الباكرة" },
+  { key: "natural_births", label: "عدد الولادات الطبيعية" },
+  { key: "cesarean_births", label: "عدد القيصريات" },
 ];
 
 const HISTORIES: { key: HistoryKey; label: string }[] = [
@@ -31,7 +32,7 @@ const HISTORIES: { key: HistoryKey; label: string }[] = [
 ];
 
 /** Form state: every value is a string ("" = not filled). */
-type Form = Record<CountKey | HistoryKey | "weight_kg" | "blood_pressure" | "is_smoker" | "marital_status", string>;
+type Form = Record<CountKey | HistoryKey | "weight_kg" | "blood_pressure" | "is_smoker" | "marital_status" | "last_birth_date", string>;
 
 const toForm = (p: GynecologyProfile | null | undefined): Form => ({
   is_smoker: p?.is_smoker == null ? "" : p.is_smoker ? "yes" : "no",
@@ -40,6 +41,9 @@ const toForm = (p: GynecologyProfile | null | undefined): Form => ({
   living_children: p?.living_children?.toString() ?? "",
   abortions: p?.abortions?.toString() ?? "",
   preterm_births: p?.preterm_births?.toString() ?? "",
+  cesarean_births: p?.cesarean_births?.toString() ?? "",
+  natural_births: p?.natural_births?.toString() ?? "",
+  last_birth_date: p?.last_birth_date?.slice(0, 10) ?? "",
   medical_history: p?.medical_history ?? "",
   surgical_history: p?.surgical_history ?? "",
   family_history: p?.family_history ?? "",
@@ -59,6 +63,9 @@ const fromForm = (f: Form): Partial<GynecologyProfile> => ({
   living_children: intOrNull(f.living_children),
   abortions: intOrNull(f.abortions),
   preterm_births: intOrNull(f.preterm_births),
+  cesarean_births: intOrNull(f.cesarean_births),
+  natural_births: intOrNull(f.natural_births),
+  last_birth_date: f.last_birth_date || null,
   medical_history: textOrNull(f.medical_history),
   surgical_history: textOrNull(f.surgical_history),
   family_history: textOrNull(f.family_history),
@@ -68,17 +75,28 @@ const fromForm = (f: Form): Partial<GynecologyProfile> => ({
   blood_pressure: textOrNull(f.blood_pressure),
 });
 
-function Value({ label, value, wide }: { label: string; value: string | null | undefined; wide?: boolean }) {
+/** One filled value; empty ones are not shown at all (2026-12-05: the doctor may fill only a few fields). */
+function Value({ label, value }: { label: string; value: string | null | undefined }) {
   return (
-    <div className={wide ? "sm:col-span-2 lg:col-span-3" : undefined}>
+    <div>
       <div className="text-xs text-muted-foreground">{label}</div>
-      <div className={`text-sm whitespace-pre-wrap ${value ? "font-medium" : "text-muted-foreground"}`}>{value || "—"}</div>
+      <div className="text-sm font-medium whitespace-pre-wrap">{value}</div>
     </div>
   );
 }
 
-/** الملف النسائي: extra patient profile for the gynecologist. */
-export function GynecologyProfileCard({ patientId }: { patientId: string }) {
+type Entry = { label: string; value: string | null | undefined };
+const filled = (entries: Entry[]) => entries.filter((e): e is { label: string; value: string } => !!e.value?.toString().trim());
+
+/** The histories a dentist sees too (e.g. allergies before an anaesthetic). */
+const GENERAL_HISTORIES: HistoryKey[] = ["allergy_history", "medical_history"];
+
+/**
+ * Patient information part of the medical record (was the separate «الملف النسائي» card).
+ * `general`: only the allergy and medical histories, for dentists; saving it
+ * touches only those two fields.
+ */
+export function GynecologyProfileSection({ patientId, general = false }: { patientId: string; general?: boolean }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<Form>(toForm(null));
@@ -93,10 +111,16 @@ export function GynecologyProfileCard({ patientId }: { patientId: string }) {
   }, [open, profile]);
 
   const save = useMutation({
-    mutationFn: () => medicalApi.saveGynecology(patientId, fromForm(form)),
+    mutationFn: () => {
+      const all = fromForm(form);
+      return medicalApi.saveGynecology(
+        patientId,
+        general ? Object.fromEntries(GENERAL_HISTORIES.map((k) => [k, all[k]])) : all,
+      );
+    },
     onSuccess: (p) => {
       queryClient.setQueryData(["gynecology-profile", patientId], p);
-      toast({ title: "تم حفظ الملف النسائي" });
+      toast({ title: "تم حفظ السجل الطبي" });
       setOpen(false);
     },
     onError: (e) => toast({ title: "خطأ", description: apiErrorMessage(e), variant: "destructive" }),
@@ -105,39 +129,57 @@ export function GynecologyProfileCard({ patientId }: { patientId: string }) {
   const set = (key: keyof Form, value: string) => setForm((f) => ({ ...f, [key]: value }));
   const count = (v: number | null | undefined) => (v == null ? null : String(v));
 
+  const facts: Entry[] = profile
+    ? [
+        { label: "التدخين", value: profile.is_smoker == null ? null : profile.is_smoker ? "مدخنة" : "غير مدخنة" },
+        { label: "الحالة", value: profile.marital_status === "married" ? "متزوجة" : profile.marital_status === "single" ? "عزباء" : null },
+        ...COUNTS.map((c) => ({ label: c.label, value: count(profile[c.key]) })),
+        { label: "تاريخ آخر ولادة", value: profile.last_birth_date ? profile.last_birth_date.slice(0, 10).split("-").reverse().join("/") : null },
+        { label: "الوزن", value: profile.weight_kg != null ? `${profile.weight_kg} كغ` : null },
+        { label: "الضغط", value: profile.blood_pressure },
+      ]
+    : [];
+  const histories: Entry[] = profile
+    ? HISTORIES.filter((h) => !general || GENERAL_HISTORIES.includes(h.key)).map((h) => ({ label: h.label, value: profile[h.key] }))
+    : [];
+  const shownFacts = general ? [] : filled(facts);
+  const shownHistories = filled(histories);
+
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-        <CardTitle className="flex items-center gap-2 text-lg">
-          <HeartPulse className="h-5 w-5 text-pink-600" />
-          الملف النسائي
-        </CardTitle>
+    <div>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          {general ? <ClipboardList className="h-4 w-4 text-primary" /> : <HeartPulse className="h-4 w-4 text-pink-600" />}
+          {general ? "السوابق التحسسية والمرضية" : "السوابق والمعلومات النسائية"}
+        </div>
         <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
           <Edit className="h-4 w-4 ms-1" />
           {profile ? "تعديل" : "تعبئة"}
         </Button>
-      </CardHeader>
-      <CardContent>
+      </div>
+      <div className="rounded-md border p-3">
         {isLoading ? (
           <p className="text-sm text-muted-foreground">جاري التحميل...</p>
         ) : !profile ? (
-          <p className="text-sm text-muted-foreground">لم يُعبّأ الملف النسائي لهذه المريضة بعد.</p>
+          <p className="text-sm text-muted-foreground">{general ? "لم تُعبّأ السوابق لهذا المريض بعد." : "لم تُعبّأ المعلومات النسائية لهذه المريضة بعد."}</p>
+        ) : shownFacts.length === 0 && shownHistories.length === 0 ? (
+          <p className="text-sm text-muted-foreground">لا توجد معلومات معبّأة.</p>
         ) : (
           <div className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-              <Value label="التدخين" value={profile.is_smoker == null ? null : profile.is_smoker ? "مدخنة" : "غير مدخنة"} />
-              <Value label="الحالة" value={profile.marital_status === "married" ? "متزوجة" : profile.marital_status === "single" ? "عزباء" : null} />
-              {COUNTS.map((c) => (
-                <Value key={c.key} label={c.label} value={count(profile[c.key])} />
-              ))}
-              <Value label="الوزن" value={profile.weight_kg != null ? `${profile.weight_kg} كغ` : null} />
-              <Value label="الضغط" value={profile.blood_pressure} />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 border-t pt-3">
-              {HISTORIES.map((h) => (
-                <Value key={h.key} label={h.label} value={profile[h.key]} />
-              ))}
-            </div>
+            {shownFacts.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+                {shownFacts.map((e) => (
+                  <Value key={e.label} label={e.label} value={e.value} />
+                ))}
+              </div>
+            )}
+            {shownHistories.length > 0 && (
+              <div className={`grid grid-cols-1 sm:grid-cols-2 ${general ? "" : "lg:grid-cols-3"} gap-3 ${shownFacts.length > 0 ? "border-t pt-3" : ""}`}>
+                {shownHistories.map((e) => (
+                  <Value key={e.label} label={e.label} value={e.value} />
+                ))}
+              </div>
+            )}
             {profile.updated_at && (
               <p className="text-xs text-muted-foreground">
                 آخر تعديل: {fmtDate(profile.updated_at)}
@@ -146,13 +188,23 @@ export function GynecologyProfileCard({ patientId }: { patientId: string }) {
             )}
           </div>
         )}
-      </CardContent>
+      </div>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-3xl max-h-[92vh] overflow-y-auto" dir="rtl">
+        <DialogContent className={`${general ? "sm:max-w-lg" : "sm:max-w-3xl"} max-h-[92vh] overflow-y-auto`} dir="rtl">
           <DialogHeader>
-            <DialogTitle>الملف النسائي</DialogTitle>
+            <DialogTitle>{general ? "السجل الطبي — السوابق التحسسية والمرضية" : "السجل الطبي — المعلومات النسائية"}</DialogTitle>
           </DialogHeader>
+          {general ? (
+            <div className="grid grid-cols-1 gap-3">
+              {HISTORIES.filter((h) => GENERAL_HISTORIES.includes(h.key)).map((h) => (
+                <div key={h.key}>
+                  <Label htmlFor={`gen_${h.key}`}>{h.label}</Label>
+                  <Textarea id={`gen_${h.key}`} rows={3} value={form[h.key]} onChange={(e) => set(h.key, e.target.value)} placeholder="لا يوجد" />
+                </div>
+              ))}
+            </div>
+          ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
@@ -187,7 +239,7 @@ export function GynecologyProfileCard({ patientId }: { patientId: string }) {
               </div>
               <div>
                 <Label htmlFor="gyn_bp">الضغط</Label>
-                <Input id="gyn_bp" dir="ltr" value={form.blood_pressure} onChange={(e) => set("blood_pressure", e.target.value)} placeholder="120/80" />
+                <Input id="gyn_bp" dir="auto" maxLength={20} value={form.blood_pressure} onChange={(e) => set("blood_pressure", e.target.value)} placeholder="120/80" />
               </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -204,6 +256,16 @@ export function GynecologyProfileCard({ patientId }: { patientId: string }) {
                   />
                 </div>
               ))}
+              <div>
+                <Label htmlFor="gyn_last_birth">تاريخ آخر ولادة</Label>
+                <Input
+                  id="gyn_last_birth"
+                  type="date"
+                  max={new Date().toISOString().slice(0, 10)}
+                  value={form.last_birth_date}
+                  onChange={(e) => set("last_birth_date", e.target.value)}
+                />
+              </div>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {HISTORIES.map((h) => (
@@ -214,6 +276,7 @@ export function GynecologyProfileCard({ patientId }: { patientId: string }) {
               ))}
             </div>
           </div>
+          )}
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setOpen(false)}>
               إلغاء
@@ -224,6 +287,6 @@ export function GynecologyProfileCard({ patientId }: { patientId: string }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Card>
+    </div>
   );
 }

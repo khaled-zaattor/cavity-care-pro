@@ -5,6 +5,8 @@ import { CreditCard, Printer } from "lucide-react";
 import { format } from "date-fns";
 import type { Balance, Payment } from "@/api/clinic";
 import { fmtDate } from "./utils";
+import { MoveToAccount, usePatientAccounts } from "@/components/PatientAccounts";
+import { useUserRole } from "@/hooks/useUserRole";
 
 interface PaymentsSectionProps {
   allPayments: Payment[] | undefined;
@@ -13,6 +15,10 @@ interface PaymentsSectionProps {
 
 /** "جميع المدفوعات" card: totals from the server balance + payments table with receipt buttons. */
 export function PaymentsSection({ allPayments, balance }: PaymentsSectionProps) {
+  const patientId = allPayments?.[0]?.patient_id;
+  const { data: accounts } = usePatientAccounts(patientId);
+  const hasAccounts = !!accounts && accounts.length > 0;
+  const { canManagePayments } = useUserRole();
   return (
     <Card>
       <CardHeader>
@@ -75,6 +81,7 @@ export function PaymentsSection({ allPayments, balance }: PaymentsSectionProps) 
                   <TableHead className="text-right">تاريخ الموعد</TableHead>
                   <TableHead className="text-right">الطبيب</TableHead>
                   <TableHead className="text-right">ملاحظات</TableHead>
+                  {hasAccounts && <TableHead className="text-right">الرصيد</TableHead>}
                   <TableHead className="text-right">إيصال</TableHead>
                 </TableRow>
               </TableHeader>
@@ -101,6 +108,11 @@ export function PaymentsSection({ allPayments, balance }: PaymentsSectionProps) 
                     <TableCell>
                       {payment.notes || '-'}
                     </TableCell>
+                    {hasAccounts && (
+                      <TableCell>
+                        <MoveToAccount patientId={payment.patient_id} kind="payment" itemId={payment.id} accountId={payment.patient_account_id} canEdit={canManagePayments} />
+                      </TableCell>
+                    )}
                     <TableCell>
                       <Button
                         variant="ghost"

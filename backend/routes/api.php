@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\DoctorController;
 use App\Http\Controllers\Api\FinanceController;
 use App\Http\Controllers\Api\MedicineController;
 use App\Http\Controllers\Api\MoneyController;
+use App\Http\Controllers\Api\PatientAccountController;
 use App\Http\Controllers\Api\PatientController;
 use App\Http\Controllers\Api\PatientFileController;
 use App\Http\Controllers\Api\PatientHistoryController;
@@ -71,6 +72,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/patients/{patient}/treatment-records', [PatientHistoryController::class, 'treatmentRecords']);
     Route::get('/patients/{patient}/payments', [PatientHistoryController::class, 'payments']);
     Route::get('/patients/{patient}/balance', [PatientHistoryController::class, 'balance']);
+    Route::get('/patients/{patient}/accounts', [PatientAccountController::class, 'index']);
+    Route::post('/patients/{patient}/accounts', [PatientAccountController::class, 'store']);
+    Route::patch('/patient-accounts/{account}', [PatientAccountController::class, 'update']);
+    Route::delete('/patient-accounts/{account}', [PatientAccountController::class, 'destroy']);
     Route::get('/patients/{patient}/treatment-plans', [PatientHistoryController::class, 'plans']);
     Route::get('/patients/{patient}/unfinished', [PatientHistoryController::class, 'unfinished']);
     Route::get('/patients/{patient}/gynecology-profile', [PatientMedicalController::class, 'showGynecology']);

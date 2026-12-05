@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Patient;
 use App\Support\Activity;
+use App\Support\PatientSearch;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,9 +30,7 @@ class PatientController extends Controller
 
         $query = Patient::query()
             ->withCount('appointments')
-            ->when($request->query('search'), fn (Builder $q, $s) => $q->where(fn ($w) => $w
-                ->where('full_name', 'like', '%'.$s.'%')
-                ->orWhere('phone_number', 'like', '%'.$s.'%')))
+            ->when($request->query('search'), fn (Builder $q, $s) => PatientSearch::apply($q, (string) $s))
             ->when($request->query('filter') === 'no_appointments', fn (Builder $q) => $q->whereDoesntHave('appointments'))
             // Names that occur more than once, grouped ONCE in a derived table.
             // (A correlated self-join compared every patient with every other one:
@@ -53,10 +52,8 @@ class PatientController extends Controller
         $q = trim((string) $request->query('q', ''));
 
         $patients = Patient::query()
-            ->select(['id', 'full_name', 'phone_number'])
-            ->when($q !== '', fn (Builder $b) => $b->where(fn ($w) => $w
-                ->where('full_name', 'like', "%$q%")
-                ->orWhere('phone_number', 'like', "%$q%")))
+            ->select(['id', 'full_name', 'phone_number', 'file_number', 'father_name'])
+            ->when($q !== '', fn (Builder $b) => PatientSearch::apply($b, $q))
             ->orderBy('full_name')
             ->limit(200)
             ->get();
@@ -114,6 +111,8 @@ class PatientController extends Controller
         $data = $request->validate([
             'rows' => ['required', 'array', 'max:5000'],
             'rows.*.full_name' => ['required', 'string', 'max:255'],
+            'rows.*.father_name' => ['nullable', 'string', 'max:255'],
+            'rows.*.mother_name' => ['nullable', 'string', 'max:255'],
             'rows.*.date_of_birth' => ['nullable', 'date'],
             'rows.*.phone_number' => ['nullable', 'string', 'max:50'],
             'rows.*.address' => ['nullable', 'string'],
@@ -259,6 +258,9 @@ class PatientController extends Controller
     {
         $data = $request->validate([
             'full_name' => [$partial ? 'sometimes' : 'required', 'string', 'max:255'],
+            'father_name' => ['nullable', 'string', 'max:255'],
+            'mother_name' => ['nullable', 'string', 'max:255'],
+            'husband_info' => ['nullable', 'string', 'max:2000'],
             'date_of_birth' => ['nullable', 'date'],
             'phone_number' => ['nullable', 'string', 'max:50'],
             'contact' => ['nullable', 'string', 'max:255'],

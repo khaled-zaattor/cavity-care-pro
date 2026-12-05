@@ -42,8 +42,12 @@ import {
 import { toast } from "@/hooks/use-toast";
 import { useUserRole } from "@/hooks/useUserRole";
 import { apiErrorMessage, patientFilesApi, type PatientFile, type PatientFileCategory } from "@/api/clinic";
+import { onAddPatientFiles } from "@/lib/patientFilesBus";
 
-const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
+/** Accepted by the upload inputs (also used by the medical record's echo tiles). */
+export const PATIENT_FILE_ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
+
+const ACCEPT = PATIENT_FILE_ACCEPT;
 const ALLOWED_MIMES = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
 const ALLOWED_EXT = ["jpg", "jpeg", "png", "webp", "pdf"];
 
@@ -84,26 +88,87 @@ function imageSrc(f: PatientFile) {
 // Zoomable image (shared by the viewer and the compare dialog)
 // ---------------------------------------------------------------------------
 
-function ZoomableImage({ src, alt, heightClass, allowRotate = false }: { src: string; alt: string; heightClass: string; allowRotate?: boolean }) {
-  const [scale, setScale] = useState(1);
+const MIN_SCALE = 1;
+const MAX_SCALE = 8;
+const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
+
+type View = { s: number; x: number; y: number };
+const RESET: View = { s: 1, x: 0, y: 0 };
+
+/**
+ * Image with mouse control (2026-12-05 request): the wheel zooms at the cursor,
+ * dragging moves the zoomed image, a double click toggles 1x / 2.5x. The
+ * buttons do the same for touch screens.
+ */
+export function ZoomableImage({ src, alt, heightClass, allowRotate = false }: { src: string; alt: string; heightClass: string; allowRotate?: boolean }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<View>(RESET);
   const [rotation, setRotation] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
 
   useEffect(() => {
-    setScale(1);
+    setView(RESET);
     setRotation(0);
   }, [src]);
+
+  /** keep the image from being dragged out of the box */
+  const bound = useCallback((v: View): View => {
+    if (v.s <= 1) return RESET;
+    const box = boxRef.current;
+    if (!box) return v;
+    const mx = (box.clientWidth * (v.s - 1)) / 2;
+    const my = (box.clientHeight * (v.s - 1)) / 2;
+    return { s: v.s, x: Math.min(mx, Math.max(-mx, v.x)), y: Math.min(my, Math.max(-my, v.y)) };
+  }, []);
+
+  /** zoom to `next`, keeping the point (px, py) — relative to the box centre — under the cursor */
+  const zoomAt = useCallback(
+    (next: number, px = 0, py = 0) =>
+      setView((v) => {
+        const s = clampScale(next);
+        const k = s / v.s;
+        return bound({ s, x: px - (px - v.x) * k, y: py - (py - v.y) * k });
+      }),
+    [bound],
+  );
+
+  const pointFromEvent = (e: { clientX: number; clientY: number }) => {
+    const r = boxRef.current!.getBoundingClientRect();
+    return { px: e.clientX - r.left - r.width / 2, py: e.clientY - r.top - r.height / 2 };
+  };
+
+  // React's onWheel is passive, so the page would scroll too: listen directly.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const { px, py } = pointFromEvent(e);
+      const factor = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015));
+      setView((v) => {
+        const s = clampScale(v.s * factor);
+        const k = s / v.s;
+        return bound({ s, x: px - (px - v.x) * k, y: py - (py - v.y) * k });
+      });
+    };
+    box.addEventListener("wheel", onWheel, { passive: false });
+    return () => box.removeEventListener("wheel", onWheel);
+  }, [bound]);
+
+  const zoomed = view.s > 1;
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-center gap-1">
-        <Button size="sm" variant="outline" onClick={() => setScale((s) => Math.max(1, +(s - 0.5).toFixed(1)))} disabled={scale <= 1} title="تصغير">
+        <Button size="sm" variant="outline" onClick={() => zoomAt(view.s / 1.5)} disabled={!zoomed} title="تصغير">
           <ZoomOut className="h-4 w-4" />
         </Button>
-        <span className="w-12 text-center text-sm tabular-nums" dir="ltr">{scale.toFixed(1)}x</span>
-        <Button size="sm" variant="outline" onClick={() => setScale((s) => Math.min(4, +(s + 0.5).toFixed(1)))} disabled={scale >= 4} title="تكبير">
+        <span className="w-12 text-center text-sm tabular-nums" dir="ltr">{view.s.toFixed(1)}x</span>
+        <Button size="sm" variant="outline" onClick={() => zoomAt(view.s * 1.5)} disabled={view.s >= MAX_SCALE} title="تكبير">
           <ZoomIn className="h-4 w-4" />
         </Button>
-        <Button size="sm" variant="outline" onClick={() => { setScale(1); setRotation(0); }} title="إعادة الضبط">
+        <Button size="sm" variant="outline" onClick={() => { setView(RESET); setRotation(0); }} title="إعادة الضبط">
           1:1
         </Button>
         {allowRotate && (
@@ -111,11 +176,45 @@ function ZoomableImage({ src, alt, heightClass, allowRotate = false }: { src: st
             <RotateCw className="h-4 w-4" />
           </Button>
         )}
+        <span className="hidden text-xs text-muted-foreground md:inline">عجلة الفأرة للتكبير، والسحب لتحريك الصورة</span>
       </div>
-      <div className={`overflow-auto rounded-md border bg-muted/40 ${heightClass}`} dir="ltr">
+      <div
+        ref={boxRef}
+        dir="ltr"
+        className={`relative select-none overflow-hidden rounded-md border bg-muted/40 ${heightClass} ${zoomed ? (dragging ? "cursor-grabbing" : "cursor-grab") : "cursor-zoom-in"}`}
+        style={{ touchAction: zoomed ? "none" : "pan-y" }}
+        onPointerDown={(e) => {
+          if (!zoomed || e.button !== 0) return;
+          drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY };
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setDragging(true);
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d || d.id !== e.pointerId) return;
+          const dx = e.clientX - d.x;
+          const dy = e.clientY - d.y;
+          d.x = e.clientX;
+          d.y = e.clientY;
+          setView((v) => bound({ ...v, x: v.x + dx, y: v.y + dy }));
+        }}
+        onPointerUp={(e) => {
+          if (drag.current?.id === e.pointerId) drag.current = null;
+          setDragging(false);
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+          setDragging(false);
+        }}
+        onDoubleClick={(e) => {
+          const { px, py } = pointFromEvent(e);
+          if (zoomed) setView(RESET);
+          else zoomAt(2.5, px, py);
+        }}
+      >
         <div
-          className="flex min-h-full min-w-full items-center justify-center"
-          style={{ width: `${scale * 100}%`, height: `${scale * 100}%` }}
+          className={`flex h-full w-full items-center justify-center ${dragging ? "" : "transition-transform duration-100"}`}
+          style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }}
         >
           <img
             src={src}
@@ -236,6 +335,23 @@ export function PatientFiles({ patientId }: { patientId: string }) {
   };
 
   const validPending = pending.filter((p) => !p.error);
+
+  // Files picked elsewhere on the page (e.g. an empty «آخر إيكو» tile): take
+  // them with their category and bring the upload form into view.
+  const uploadAreaRef = useRef<HTMLDivElement>(null);
+  const addFilesRef = useRef(addFiles);
+  addFilesRef.current = addFiles;
+  useEffect(
+    () =>
+      onAddPatientFiles((d) => {
+        if (d.patientId !== patientId || d.handled) return;
+        d.handled = true;
+        addFilesRef.current(d.files);
+        setBatchCategory(d.category);
+        setTimeout(() => uploadAreaRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+      }),
+    [patientId],
+  );
 
   const startUpload = async () => {
     const toUpload = validPending.map((p) => p.file);
@@ -369,6 +485,8 @@ export function PatientFiles({ patientId }: { patientId: string }) {
       <CardContent className="space-y-4">
         {/* Upload area */}
         <div
+          ref={uploadAreaRef}
+          style={{ scrollMarginTop: "5rem" }}
           className={`rounded-lg border-2 border-dashed p-4 text-center transition-colors ${dragOver ? "border-primary bg-primary/5" : "border-muted-foreground/25"}`}
           onDragOver={(e) => {
             e.preventDefault();

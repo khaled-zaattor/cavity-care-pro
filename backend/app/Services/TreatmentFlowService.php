@@ -53,6 +53,7 @@ class TreatmentFlowService
 
             $record = $this->createRecord($appointment, $treatment, $sub, $tooth, [
                 'actual_cost_syp' => (float) ($data['actual_cost_syp'] ?? 0),
+                'patient_account_id' => $data['patient_account_id'] ?? null,
                 'actual_cost_usd' => (float) ($data['actual_cost_usd'] ?? 0),
                 'is_completed' => $isCompleted,
                 'treatment_notes' => $this->blankToNull($data['treatment_notes'] ?? null),
@@ -114,6 +115,7 @@ class TreatmentFlowService
             } elseif (! $current) {
                 $current = $this->createRecord($appointment, $treatment, $sub, $original->tooth_number, [
                     'actual_cost_syp' => 0,
+                    'patient_account_id' => $original->patient_account_id,
                     'actual_cost_usd' => 0,
                     'is_completed' => $allDone,
                     'treatment_notes' => $notes ?? "استكمال العلاج - $stamp",
@@ -164,6 +166,7 @@ class TreatmentFlowService
 
             $record = $this->createRecord($appointment, $treatment, $sub, $tooth, [
                 'actual_cost_syp' => (float) ($data['actual_cost_syp'] ?? 0),
+                'patient_account_id' => $data['patient_account_id'] ?? null,
                 'actual_cost_usd' => (float) ($data['actual_cost_usd'] ?? 0),
                 'is_completed' => $isCompleted,
                 'treatment_notes' => $notes,
@@ -212,7 +215,7 @@ class TreatmentFlowService
             if (! $user->can('create', Payment::class)) {
                 throw ValidationException::withMessages(['payment_amount' => ['ليس لديك صلاحية تسجيل الدفعات']]);
             }
-            $this->createPayment($appointment, $amount, $data['payment_currency'] ?? 'SYP', $user);
+            $this->createPayment($appointment, $amount, $data['payment_currency'] ?? 'SYP', $user, $data['patient_account_id'] ?? null);
         }
 
         if (! $isCompleted) {
@@ -228,10 +231,11 @@ class TreatmentFlowService
         }
     }
 
-    public function createPayment(Appointment $appointment, float $amount, string $currency, User $user): Payment
+    public function createPayment(Appointment $appointment, float $amount, string $currency, User $user, ?string $accountId = null): Payment
     {
         return Payment::create([
             'appointment_id' => $appointment->id,
+            'patient_account_id' => $accountId,
             'patient_id' => $appointment->patient_id,
             'doctor_id' => $appointment->doctor_id,
             'specialty_id' => $appointment->specialty_id,

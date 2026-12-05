@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { MoveToAccount, usePatientAccounts } from "@/components/PatientAccounts";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -27,6 +28,8 @@ interface TreatmentsSectionProps {
 export function TreatmentsSection({ activeSection, patientId, allTreatmentRecords, invalidatePatientMoney, showError }: TreatmentsSectionProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { data: accounts } = usePatientAccounts(patientId);
+  const hasAccounts = !!accounts && accounts.length > 0;
   const [isDeleteTreatmentDialogOpen, setIsDeleteTreatmentDialogOpen] = useState(false);
   const [treatmentToDelete, setTreatmentToDelete] = useState<string | null>(null);
   const [isEditTreatmentCostDialogOpen, setIsEditTreatmentCostDialogOpen] = useState(false);
@@ -100,6 +103,7 @@ export function TreatmentsSection({ activeSection, patientId, allTreatmentRecord
                     <TableHead className="text-right">الحالة</TableHead>
                     <TableHead className="text-right">الطبيب</TableHead>
                     <TableHead className="text-right">ملاحظة العلاج</TableHead>
+                    {hasAccounts && <TableHead className="text-right">الرصيد</TableHead>}
                     <TableHead className="text-right">الإجراءات</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -150,6 +154,11 @@ export function TreatmentsSection({ activeSection, patientId, allTreatmentRecord
                             : '-'}
                         </div>
                       </TableCell>
+                      {hasAccounts && (
+                        <TableCell onClick={(e) => e.stopPropagation()}>
+                          <MoveToAccount patientId={patientId} kind="record" itemId={record.id} accountId={record.patient_account_id} />
+                        </TableCell>
+                      )}
                       <TableCell>
                         <div className="flex gap-2">
                           {!record.is_completed && (

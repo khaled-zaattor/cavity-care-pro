@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Appointment;
 use App\Models\Doctor;
 use App\Models\Patient;
+use App\Models\PatientAccount;
 use App\Models\Payment;
 use App\Models\Specialty;
 use App\Models\TreatmentRecord;
@@ -68,7 +69,31 @@ class BillingService
             $specialties[$s][$cur] -= (float) $r->total;
         }
 
+        // Named balances (أرصدة المريض): one row per account, plus the general balance (id null).
+        $accounts = PatientAccount::where('patient_id', $patient->id)->orderBy('created_at')->get(['id', 'name']);
+        $byAccount = ['none' => ['id' => null, 'name' => 'الرصيد العام', 'cost_syp' => 0.0, 'cost_usd' => 0.0, 'paid_syp' => 0.0, 'paid_usd' => 0.0]];
+        foreach ($accounts as $a) {
+            $byAccount[$a->id] = ['id' => $a->id, 'name' => $a->name, 'cost_syp' => 0.0, 'cost_usd' => 0.0, 'paid_syp' => 0.0, 'paid_usd' => 0.0];
+        }
+        $acc = fn ($id) => isset($byAccount[$id]) ? $id : 'none';
+        foreach ((clone $records)->groupBy('patient_account_id')
+            ->selectRaw('patient_account_id, COALESCE(SUM(actual_cost_syp),0) syp, COALESCE(SUM(actual_cost_usd),0) usd')->toBase()->get() as $r) {
+            $byAccount[$acc($r->patient_account_id)]['cost_syp'] += (float) $r->syp;
+            $byAccount[$acc($r->patient_account_id)]['cost_usd'] += (float) $r->usd;
+        }
+        foreach ((clone $payments)->groupBy('patient_account_id', 'currency')
+            ->selectRaw('patient_account_id, currency, COALESCE(SUM(amount),0) total')->toBase()->get() as $r) {
+            $cur = strtolower((string) $r->currency) === 'usd' ? 'usd' : 'syp';
+            $byAccount[$acc($r->patient_account_id)]["paid_$cur"] += (float) $r->total;
+        }
+
         return [
+            'by_account' => array_values(array_map(fn ($a) => [
+                'account_id' => $a['id'], 'name' => $a['name'],
+                'cost_syp' => round($a['cost_syp'], 2), 'cost_usd' => round($a['cost_usd'], 2),
+                'paid_syp' => round($a['paid_syp'], 2), 'paid_usd' => round($a['paid_usd'], 2),
+                'syp' => round($a['cost_syp'] - $a['paid_syp'], 2), 'usd' => round($a['cost_usd'] - $a['paid_usd'], 2),
+            ], $byAccount)),
             'syp' => round($totals['total_cost_syp'] - $totals['total_paid_syp'], 2),
             'usd' => round($totals['total_cost_usd'] - $totals['total_paid_usd'], 2),
             ...array_map(fn ($v) => round($v, 2), $totals),

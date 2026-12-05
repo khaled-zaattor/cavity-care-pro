@@ -1,12 +1,11 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { Button } from "@/components/ui/button";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { FileText, MessageCircle, CheckSquare, MoreHorizontal, Pencil, Trash2, ClipboardCheck, Pill } from "lucide-react";
+import { FileText, MessageCircle, CheckSquare, MoreHorizontal, Pencil, Trash2, ClipboardCheck, ScanLine, UserRound } from "lucide-react";
+import { MedicalRecordDialog } from "@/components/MedicalRecordDialog";
 import type { Appointment, Doctor, Paginated } from "@/api/clinic";
-import { useUserRole } from "@/hooks/useUserRole";
 import { isDentalAppointment } from "./utils";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { format } from "date-fns";
 
 interface AppointmentsTableProps {
@@ -23,7 +22,6 @@ interface AppointmentsTableProps {
   setIsRecordDialogOpen: Dispatch<SetStateAction<boolean>>;
   setIsExecutePlanDialogOpen: Dispatch<SetStateAction<boolean>>;
   setIsResumeDialogOpen: Dispatch<SetStateAction<boolean>>;
-  setIsPrescriptionOpen: Dispatch<SetStateAction<boolean>>;
   doctors: Doctor[] | undefined;
   sendWhatsAppMessage: (appointment: Appointment) => void;
   openEditAppointment: (appointment: Appointment) => void;
@@ -45,15 +43,13 @@ export function AppointmentsTable({
   setIsRecordDialogOpen,
   setIsExecutePlanDialogOpen,
   setIsResumeDialogOpen,
-  setIsPrescriptionOpen,
   doctors,
   sendWhatsAppMessage,
   openEditAppointment,
   deleteAppointmentMutation,
 }: AppointmentsTableProps) {
-  const isMobile = useIsMobile();
-  const { userRole } = useUserRole();
-  const canPrescribe = userRole === "super_admin" || userRole === "doctor";
+  const [recordFor, setRecordFor] = useState<Appointment | null>(null);
+  const openMedicalRecord = (appointment: Appointment) => setRecordFor(appointment);
 
   return (
     <>
@@ -80,7 +76,7 @@ export function AppointmentsTable({
                   <TableHead className="hidden lg:table-cell text-right w-[240px]">ملاحظات</TableHead>
                 )}
                 {visibleTableColumns.includes('actions') && (
-                  <TableHead className="hidden lg:table-cell text-right">الإجراءات</TableHead>
+                  <TableHead className="text-right w-px">الإجراءات</TableHead>
                 )}
               </TableRow>
             </TableHeader>
@@ -131,13 +127,13 @@ export function AppointmentsTable({
                     <TableCell className="hidden lg:table-cell">{appointment.notes || "-"}</TableCell>
                   )}
                   {visibleTableColumns.includes('actions') && (
-                    <TableCell className="hidden lg:table-cell" onClick={(e) => e.stopPropagation()}>
-                      {isMobile ? (
+                    <TableCell className="w-px" onClick={(e) => e.stopPropagation()}>
+                      {/* Phones and tablets: one menu button (the buttons row does not fit) */}
+                      <div className="lg:hidden">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="outline" size="sm">
-                              <MoreHorizontal className="h-4 w-4 ml-1" />
-                              خيارات
+                            <Button variant="outline" size="sm" aria-label="خيارات">
+                              <MoreHorizontal className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-48">
@@ -176,17 +172,10 @@ export function AppointmentsTable({
                                 )}
                               </>
                             )}
-                            {canPrescribe && (
-                              <DropdownMenuItem
-                                onClick={() => {
-                                  setSelectedAppointment(appointment);
-                                  setIsPrescriptionOpen(true);
-                                }}
-                              >
-                                <Pill className="h-4 w-4 ml-1" />
-                                وصفة طبية
-                              </DropdownMenuItem>
-                            )}
+                            <DropdownMenuItem onClick={() => openMedicalRecord(appointment)}>
+                              <ScanLine className="h-4 w-4 ml-1" />
+                              السجل الطبي
+                            </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() => sendWhatsAppMessage(appointment)}
                             >
@@ -196,6 +185,7 @@ export function AppointmentsTable({
                             <DropdownMenuItem
                               onClick={() => window.open(`/patient-profile/${appointment.patient_id}`, '_blank')}
                             >
+                              <UserRound className="h-4 w-4 ml-1" />
                               عرض المريض
                             </DropdownMenuItem>
                             <DropdownMenuItem
@@ -217,8 +207,8 @@ export function AppointmentsTable({
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
-                      ) : (
-                        <div className="flex gap-2">
+                      </div>
+                      <div className="hidden lg:flex gap-2">
                           {appointment.status === 'Scheduled' && (
                             <>
                               <Button
@@ -229,7 +219,6 @@ export function AppointmentsTable({
                                   setIsRecordDialogOpen(true);
                                 }}
                               >
-
                                 تسجيل علاج
                               </Button>
                               {isDentalAppointment(appointment, doctors) && (
@@ -243,7 +232,6 @@ export function AppointmentsTable({
                                   }}
                                   className="text-blue-600 hover:text-blue-700"
                                 >
-
                                   تنفيذ خطة علاج
                                 </Button>
                                 <Button
@@ -255,36 +243,30 @@ export function AppointmentsTable({
                                   }}
                                   className="text-orange-600 hover:text-orange-700"
                                 >
-
                                   استكمال علاج
                                 </Button>
                                 </>
                               )}
                             </>
                           )}
-                          {canPrescribe && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => {
-                                setSelectedAppointment(appointment);
-                                setIsPrescriptionOpen(true);
-                              }}
-                              className="text-purple-700 hover:text-purple-800"
-                              title="وصفة طبية"
-                              aria-label="وصفة طبية"
-                            >
-                              <Pill className="h-4 w-4" />
-                            </Button>
-                          )}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openMedicalRecord(appointment)}
+                            className="text-teal-700 hover:text-teal-800"
+                          >
+                            <ScanLine className="h-4 w-4 ml-1" />
+                            السجل الطبي
+                          </Button>
                           <Button
                             variant="outline"
                             size="sm"
                             onClick={() => sendWhatsAppMessage(appointment)}
                             className="text-green-600 hover:text-green-700"
+                            title="واتساب"
+                            aria-label="واتساب"
                           >
-                            <MessageCircle className="h-4 w-4 ml-1" />
-
+                            <MessageCircle className="h-4 w-4" />
                           </Button>
                           <Button
                             variant="outline"
@@ -293,8 +275,7 @@ export function AppointmentsTable({
                           >
                             عرض المريض
                           </Button>
-                        </div>
-                      )}
+                      </div>
                     </TableCell>
                   )}
                 </TableRow>
@@ -328,6 +309,12 @@ export function AppointmentsTable({
           </div>
         </div>
       )}
+      <MedicalRecordDialog
+        patientId={recordFor?.patient_id}
+        patientName={recordFor?.patient?.full_name}
+        open={!!recordFor}
+        onOpenChange={(open) => !open && setRecordFor(null)}
+      />
     </>
   );
 }

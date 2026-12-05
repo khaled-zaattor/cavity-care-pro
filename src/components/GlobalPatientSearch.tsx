@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Loader2, Phone, Search, User } from "lucide-react";
+import { Loader2, Search, User } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { patientsApi } from "@/api/clinic";
+import { PatientResultRow } from "@/components/PatientPicker";
 
 const OPEN_EVENT = "global-patient-search:open";
 
@@ -91,7 +92,7 @@ export function GlobalPatientSearch() {
           <CommandInput
             value={query}
             onValueChange={setQuery}
-            placeholder="اكتب اسم المريض أو رقم الهاتف…"
+            placeholder="اكتب اسم المريض أو رقم الهاتف أو رقم الإضبارة…"
             className="text-right"
           />
           <CommandList>
@@ -109,13 +110,7 @@ export function GlobalPatientSearch() {
                     {results.map((p) => (
                       <CommandItem key={p.id} value={p.id} onSelect={() => go(p.id)} className="flex items-center gap-3 cursor-pointer">
                         <User className="h-4 w-4 shrink-0 text-muted-foreground" />
-                        <span className="font-medium truncate">{p.full_name}</span>
-                        {p.phone_number && (
-                          <span className="ms-auto flex items-center gap-1 text-xs text-muted-foreground" dir="ltr">
-                            <Phone className="h-3 w-3" />
-                            {p.phone_number}
-                          </span>
-                        )}
+                        <PatientResultRow patient={p} />
                       </CommandItem>
                     ))}
                   </CommandGroup>

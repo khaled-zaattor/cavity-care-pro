@@ -14,10 +14,12 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        Specialty::updateOrCreate(['code' => 'dental'], [
+        // firstOrCreate, not updateOrCreate: admins rename specialties (e.g. pediatrics →
+        // «طب نسائي»), and a deploy must never put the old names back.
+        Specialty::firstOrCreate(['code' => 'dental'], [
             'name_ar' => 'طب الأسنان', 'name_en' => 'Dentistry', 'is_dental' => true, 'color' => '#0ea5e9', 'sort_order' => 1,
         ]);
-        Specialty::updateOrCreate(['code' => 'pediatrics'], [
+        Specialty::firstOrCreate(['code' => 'pediatrics'], [
             'name_ar' => 'طب الأطفال', 'name_en' => 'Pediatrics', 'is_dental' => false, 'color' => '#22c55e', 'sort_order' => 2,
         ]);
 
