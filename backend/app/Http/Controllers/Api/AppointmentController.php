@@ -26,7 +26,7 @@ use Illuminate\Validation\ValidationException;
 /** Appointments.tsx (+ the appointment parts of PatientProfile and WaitingList). */
 class AppointmentController extends Controller
 {
-    private const WITH = ['patient:id,full_name,phone_number', 'doctor:id,full_name', 'specialty:id,name_ar,is_dental,color'];
+    private const WITH = ['patient:id,full_name,phone_number,file_number', 'doctor:id,full_name', 'specialty:id,name_ar,is_dental,color'];
 
     /**
      * GET /appointments?doctor_id=&patient_id=&patient_name=&status=&from=&to=&upcoming=1&page=&per_page=

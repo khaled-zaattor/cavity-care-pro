@@ -12,7 +12,7 @@ import { toast } from "@/hooks/use-toast";
 import { addToPatientFilesSection } from "@/lib/patientFilesBus";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { apiErrorMessage, medicalApi, patientFilesApi, type PatientFile } from "@/api/clinic";
+import { apiErrorMessage, medicalApi, patientFilesApi, patientsApi, type PatientFile } from "@/api/clinic";
 import { fmtDate } from "@/pages/patient-profile/utils";
 import { useUserRole } from "@/hooks/useUserRole";
 import { GynecologyProfileSection } from "@/components/GynecologyProfileSection";
@@ -180,7 +180,7 @@ function EchoTile({ label, file, onPick }: { label: string; file: PatientFile | 
  * took. Without `view` it follows the signed-in doctor's specialties (admins,
  * reception and doctors of both kinds see everything).
  */
-export function PatientMedicalRecord({ patientId, view }: { patientId: string; view?: MedicalRecordView }) {
+export function PatientMedicalRecord({ patientId, view, showFileNumber = true }: { patientId: string; view?: MedicalRecordView; showFileNumber?: boolean }) {
   const { isDentalOnlyDoctor, isNonDentalDoctor } = useUserRole();
   const shown: MedicalRecordView = view ?? (isDentalOnlyDoctor ? "dental" : isNonDentalDoctor ? "gynecology" : "all");
   const showGynecology = shown !== "dental";
@@ -189,6 +189,12 @@ export function PatientMedicalRecord({ patientId, view }: { patientId: string; v
     queryFn: () => medicalApi.summary(patientId),
   });
   const medications = data?.medications ?? [];
+  // رقم الإضبارة in the header (same cache as the patient pages)
+  const { data: patient } = useQuery({
+    queryKey: ["patient", patientId],
+    queryFn: () => patientsApi.get(patientId),
+    enabled: showFileNumber,
+  });
 
   // Empty echo tile → file picker → «الملفات والصور» upload form (or a small upload window)
   const pickerRef = useRef<HTMLInputElement>(null);
@@ -205,6 +211,11 @@ export function PatientMedicalRecord({ patientId, view }: { patientId: string; v
         <CardTitle className="flex items-center gap-2 text-lg">
           <ScanLine className="h-5 w-5 text-primary" />
           السجل الطبي
+          {showFileNumber && patient?.file_number != null && (
+            <span className="ms-auto rounded-md bg-primary/10 px-2 py-0.5 text-sm font-normal text-primary">
+              رقم الإضبارة: <span className="font-mono font-semibold">{patient.file_number}</span>
+            </span>
+          )}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">

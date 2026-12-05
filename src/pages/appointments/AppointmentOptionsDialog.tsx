@@ -83,7 +83,12 @@ export function AppointmentOptionsDialog({
           <div className="space-y-4">
             {/* معلومات الموعد في عامودين */}
             <div className="grid grid-cols-2 gap-3 text-sm p-3 bg-muted/50 rounded-lg">
-              <div><span className="font-medium">المريض:</span> {selectedAppointment.patient?.full_name}</div>
+              <div>
+                <span className="font-medium">المريض:</span> {selectedAppointment.patient?.full_name}
+                {selectedAppointment.patient?.file_number != null && (
+                  <span className="ms-2 text-muted-foreground">(رقم الإضبارة: <span className="font-mono">{selectedAppointment.patient.file_number}</span>)</span>
+                )}
+              </div>
               <div><span className="font-medium">الطبيب:</span> {selectedAppointment.doctor?.full_name}</div>
               <div><span className="font-medium">التاريخ:</span> {format(new Date(selectedAppointment.scheduled_at), 'dd/MM/yyyy')}</div>
               <div><span className="font-medium">الوقت:</span> {new Date(selectedAppointment.scheduled_at).toLocaleTimeString('ar', { hour: '2-digit', minute: '2-digit' })}</div>
@@ -173,6 +178,7 @@ export function AppointmentOptionsDialog({
     <MedicalRecordDialog
       patientId={selectedAppointment?.patient_id}
       patientName={selectedAppointment?.patient?.full_name}
+      fileNumber={selectedAppointment?.patient?.file_number}
       open={recordOpen}
       onOpenChange={setRecordOpen}
     />

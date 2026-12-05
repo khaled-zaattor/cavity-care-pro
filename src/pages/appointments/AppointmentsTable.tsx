@@ -101,7 +101,14 @@ export function AppointmentsTable({
                     </TableCell>
                   )}
                   {visibleTableColumns.includes('patient_name') && (
-                    <TableCell>{appointment.patient?.full_name}</TableCell>
+                    <TableCell>
+                      {appointment.patient?.full_name}
+                      {appointment.patient?.file_number != null && (
+                        <div className="whitespace-nowrap text-xs text-muted-foreground" title="رقم الإضبارة">
+                          إضبارة <span className="font-mono">{appointment.patient.file_number}</span>
+                        </div>
+                      )}
+                    </TableCell>
                   )}
                   {visibleTableColumns.includes('doctor_info') && (
                     <TableCell className="hidden md:table-cell whitespace-nowrap">
@@ -312,6 +319,7 @@ export function AppointmentsTable({
       <MedicalRecordDialog
         patientId={recordFor?.patient_id}
         patientName={recordFor?.patient?.full_name}
+        fileNumber={recordFor?.patient?.file_number}
         open={!!recordFor}
         onOpenChange={(open) => !open && setRecordFor(null)}
       />

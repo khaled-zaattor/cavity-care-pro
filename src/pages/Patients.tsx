@@ -86,7 +86,7 @@ export default function Patients() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingPatient, setEditingPatient] = useState<Patient | null>(null);
-  const [recordPatient, setRecordPatient] = useState<{ id: string; name: string } | null>(null);
+  const [recordPatient, setRecordPatient] = useState<{ id: string; name: string; fileNumber?: number | null } | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [filterMode, setFilterMode] = useState<"all" | "duplicates" | "no_appointments">("all");
   const { isSuperAdmin } = useUserRole();
@@ -674,7 +674,7 @@ export default function Patients() {
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => setRecordPatient({ id: patient.id, name: patient.full_name })}
+                              onClick={() => setRecordPatient({ id: patient.id, name: patient.full_name, fileNumber: patient.file_number })}
                             >
                               <ScanLine className="h-4 w-4 ml-1" />
                               السجل الطبي
@@ -745,7 +745,7 @@ export default function Patients() {
                              variant="outline"
                              size="sm"
                              title="السجل الطبي"
-                             onClick={() => setRecordPatient({ id: patient.id, name: patient.full_name })}
+                             onClick={() => setRecordPatient({ id: patient.id, name: patient.full_name, fileNumber: patient.file_number })}
                            >
                              <ScanLine className="h-4 w-4" />
                            </Button>
@@ -973,6 +973,7 @@ export default function Patients() {
       <MedicalRecordDialog
         patientId={recordPatient?.id}
         patientName={recordPatient?.name}
+        fileNumber={recordPatient?.fileNumber}
         open={!!recordPatient}
         onOpenChange={(open) => !open && setRecordPatient(null)}
       />
