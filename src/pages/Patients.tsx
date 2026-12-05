@@ -643,7 +643,7 @@ export default function Patients() {
                         className={`cursor-pointer hover:bg-muted/50 ${hasNoAppointments ? "bg-destructive/10 hover:bg-destructive/20" : ""}`}
                         onClick={() => viewPatientProfile(patient.id)}
                       >
-                        <TableCell className="font-mono text-muted-foreground">{patient.file_number ?? "-"}</TableCell>
+                        <TableCell className="font-mono font-semibold text-primary">{patient.file_number ?? "-"}</TableCell>
                         <TableCell className="font-medium">
                           {patient.full_name}
                           {patient.father_name && <span className="block text-xs font-normal text-muted-foreground">اسم الأب: {patient.father_name}</span>}
@@ -725,7 +725,14 @@ export default function Patients() {
                   >
                     <div className="space-y-3">
                        <div className="flex justify-between items-start">
-                         <h3 className="font-semibold text-lg">{patient.full_name}</h3>
+                         <div className="min-w-0">
+                           <h3 className="font-semibold text-lg">{patient.full_name}</h3>
+                           {patient.file_number != null && (
+                             <span className="mt-1 inline-block whitespace-nowrap rounded-md bg-primary/10 px-2 py-0.5 text-xs text-primary">
+                               رقم الإضبارة: <span className="font-mono font-semibold">{patient.file_number}</span>
+                             </span>
+                           )}
+                         </div>
                          <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
                            <Button
                              variant="outline"
